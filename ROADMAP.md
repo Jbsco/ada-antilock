@@ -30,25 +30,36 @@ gates on `main` are green.
   a dash, and a trace tool that plots the CSV traces of the checker and the board alike.
 - Phase 6, open. Calibration. Maps per surface from logged stops, and a map editor that
   writes the vehicle file.
-- Phase 7, candidate. Brake traction at crawl speed. On a stability unit with a changeover
-  valve and an intake valve per circuit beside the per-wheel valves (twelve in the MK60,
-  `docs/hardware.md`), the pump builds pressure on one spinning driven wheel with the
-  pedal untouched, and the differential hands that wheel's brake torque to the wheel with
-  grip: an electronic differential lock for a locked part-time four-wheel-drive train.
-  Needs four more coil outputs, a circuit-level valve state beside the per-wheel channel,
-  a speed ceiling, a spin threshold against the slowest wheel, pump and brake duty
-  budgets, pedal priority, and a master cylinder the pump can draw through, which the
-  Phase 2 rig measures.
-  Launch is the same function with the reference taken from the accelerometer, since
-  every wheel can spin at once. Engine torque stays with the engine controller, which
-  takes the wheel speeds from the Phase 5 frames. Opening this phase amends D2.
+- Phase 7, open. Brake traction at crawl speed, in scope since D2's amendment of
+  2026-12-13. Brake pressure on one spinning driven wheel lets the differential hand that
+  wheel's brake torque to the wheel with grip: an electronic differential lock for a
+  locked part-time four-wheel-drive train. Both forms need a speed ceiling and a spin
+  threshold against the slowest wheel, and each form's claims and hazards come before its
+  code. Engine torque stays with the engine controller, which takes the wheel speeds from
+  the Phase 5 frames.
+  - Pedal-sourced form, on the eight-valve unit of D2. The driver presses the pedal, and
+    inlets close on wheels with grip, so pedal pressure reaches a spinning wheel alone.
+    Needs no new output and no pump draw. It closes an inlet on a wheel that is not
+    slipping, with the vehicle below the speed floor, so it needs a bound on that hold in
+    speed, pedal pressure and time.
+  - Pump-sourced form, on a stability unit with a changeover valve and an intake valve per
+    circuit beside the per-wheel valves (twelve in the MK60, `docs/hardware.md`). The pump
+    builds pressure with the pedal untouched. Needs four more coil outputs, a
+    circuit-level valve state beside the per-wheel channel, pump and brake duty budgets,
+    pedal priority, and a master cylinder the pump can draw through, which the Phase 2 rig
+    measures.
+  - Launch is the pump-sourced function with the reference taken from the accelerometer,
+    since every wheel can spin at once.
+  - Vehicle speed. Both forms need one that a spinning wheel does not raise, since the
+    reference of D8 follows the fastest wheel.
 - Phase 8, candidate. Yaw control on loose surfaces. A target yaw rate from a steering
   angle sensor and the vehicle speed, the measured rate from the board's gyro, and a
   single-wheel build against the error, with thresholds wide enough for the driver's own
   slides and an off position on the switch. A wrong build at speed in a corner is a worse
   failure than a wrong release, so the claims bound the build in time, pressure, speed
-  window and yaw error before any vehicle test. Needs the circuit state of Phase 7, a
-  steering angle sensor and a rigid mount for the board. Opening this phase amends D2.
+  window and yaw error before any vehicle test. Needs pump-sourced circuit state from
+  Phase 7, a steering angle sensor and a rigid mount for the board. Opening this phase
+  amends D2.
 
 ## Open questions
 
@@ -85,12 +96,14 @@ gates on `main` are green.
 - Whether a load estimate per wheel should be an optional core input (D18). It waits for
   a source that sees one wheel's load, which a body accelerometer does not. A hold in
   place of a deep release on an unloaded wheel waits for it too.
-- What bounds a Phase 7 build. A coil-on budget for changeover and intake coils joins its
-  duty budgets as a claim (D18). In pressure, a bound by measurement needs an input per
-  wheel circuit, where the first board plans two. A bound by time needs the valve response
-  that the Phase 2 rig measures.
-- Which board drives Phase 7. Its four more coil outputs do not fit the first board, whose
-  pads leave no spare output (`docs/boards/clracing-f4s.md`). A second board or an output
-  expander would take them.
+- What bounds a pump-sourced build of Phase 7. A coil-on budget for changeover and intake
+  coils joins its duty budgets as a claim (D18). In pressure, a bound by measurement needs
+  an input per wheel circuit, where the first board plans two. A bound by time needs the
+  valve response that the Phase 2 rig measures.
+- What bounds the pedal-sourced hold of Phase 7 in speed, pedal pressure and time, and
+  which vehicle speed both forms use while a wheel spins.
+- Which board drives the pump-sourced form of Phase 7. Its four more coil outputs do not
+  fit the first board, whose pads leave no spare output (`docs/boards/clracing-f4s.md`). A
+  second board or an output expander would take them.
 - Whether a low-speed turn assist joins the Phase 8 family: one inside rear build under a
   speed ceiling, with steering angle past a threshold. It is last in order.

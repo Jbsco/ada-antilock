@@ -18,7 +18,7 @@ come from a vendor document are cited at the end.
   mount sets it. A
   48-tooth ring on a 2.5 m tire gives 19 edges per metre: about 110 edges per second at
   20 km/h and 320 at 60 km/h, so a 5 ms loop sees a new edge every one or two steps at
-  the low end. Below walking pace there is nothing to control, which is why the speed
+  the low end. Below walking pace anti-lock has nothing to control, which is why the speed
   floor exists.
 - **Ring placement.** On a live rear axle, a ring pressed on each shaft inboard of the
   bearing retainer with a sensor boss welded to the housing end, the pattern of the
@@ -61,7 +61,7 @@ decides a donor is whether the board can reach its coils:
   brake pressure, drawing through the central valves of a DSC master cylinder [13]. The
   core drives the eight per-wheel valves and leaves the other four de-energized. A
   conventional master cylinder has no central valves, so the build rate through one is a
-  bench measurement before the traction candidate of the roadmap opens.
+  bench measurement before the pump-sourced form of roadmap Phase 7.
 - **Coils in the block.** Late-80s to mid-90s units with a remote control unit keep the
   coils in the block and bring them to a connector: the Bosch 2E of Saab, BMW, Mercedes
   and Porsche of the era, the Teves Mk IV of Ford and others, and the Japanese actuators

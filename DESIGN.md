@@ -40,6 +40,25 @@ forbids, so opening either one splits that claim into no release without the ped
 build without it bounded in speed, time, pressure and duty, and adds the hazard to
 `docs/safety-case.md` before any code.
 
+Amended 2026-12-13: traction control is a feature of this library, and the first non-goal
+above no longer covers it. It acts through the brakes, and engine torque requests stay a
+non-goal. `ROADMAP.md` plans it as Phase 7 in two forms. In one, the driver's pedal
+supplies pressure, and closed inlets on wheels with grip send it to a spinning wheel. In
+the other, a pump builds that pressure with the pedal untouched, as the amendment above
+describes. Stability control stays a non-goal, with yaw control a candidate.
+
+No claim proved today changes with this entry. The pedal-sourced form keeps caliper
+pressure at or below the pedal's. It closes an inlet on a wheel that is not slipping, and
+it acts with the vehicle below the speed floor, so it changes the enable clause and needs
+a bound on that hold. The pump-sourced form builds above pedal pressure. The brake-by-wire
+non-goal above forbids that, and it stands until a later entry changes it, before any
+pump-sourced code.
+
+Both forms need a vehicle speed that a spinning wheel does not raise. The reference of D8
+is never below the fastest wheel. With one wheel spinning and the pedal applied, wheels
+with grip read slip against it, and the anti-lock cycle can release them. Phase 7 starts
+from these claims and from its hazards in `docs/safety-case.md`, before any code.
+
 ## D3. Repository layout (2026-10-19)
 
 - `core/` is the SPARK library crate `antilock_core`: hardware independent, proved, no
