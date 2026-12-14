@@ -1,7 +1,7 @@
 --  Runs braking scenarios through the controller on the plant model and
---  checks stopping distances, wheel lock times, valve behaviour and
---  recovery after a crest against limits. Every run writes its trace to
---  out/<name>.csv.
+--  checks stopping distances, wheel lock times, valve behaviour, time
+--  without caliper pressure and recovery after a crest against limits.
+--  Every run writes its trace to out/<name>.csv.
 with Ada.Directories;
 with Ada.Numerics;
 with Ada.Text_IO;
@@ -39,6 +39,15 @@ procedure Scenario_Check is
    --  The longest time a wheel may take to turn again after a crest, s.
    Spin_Up_Limit : constant Float := 0.1;
 
+   --  A caliper under Released_Pressure gives no braking, kPa. Released_Limit
+   --  is the longest time that every caliper may stay there at full pedal, s.
+   Released_Pressure : constant Float := 100.0;
+   Released_Limit    : constant Float := 0.5;
+
+   --  Whether no caliper has pressure: each is under Released_Pressure.
+   function All_Released (V : Plant.Vehicle) return Boolean is
+     (for all W in Wheel_Position => V.Wheels (W).Pressure < Released_Pressure);
+
    --  What a scenario adds to a level road: pitch load transfer through
    --  center of gravity height, and a road profile.
    type Load_Case is record
@@ -60,6 +69,7 @@ procedure Scenario_Check is
       Lost_Pressure    : Natural := 0;
       Low_Fraction     : Float := 1.0;
       High_Fraction    : Float := 1.0;
+      Longest_Released : Float := 0.0;
       Peak_Decel       : Float := 0.0;
       Peak_Reading     : Float := 0.0;
    end record;
@@ -106,6 +116,7 @@ procedure Scenario_Check is
       Crest          : array (Wheel_Position) of Crest_Phase := (others => Before);
       Pressure_Before : array (Wheel_Position) of Float := (others => 0.0);
       Reload_Time    : array (Wheel_Position) of Float := (others => 0.0);
+      Released_Start : Float := -1.0;
       Trace          : File_Type;
       Step_Count     : Natural := 0;
 
@@ -209,6 +220,14 @@ procedure Scenario_Check is
                end case;
             end loop;
          end if;
+         if Master >= Master_Max and then All_Released (V) then
+            if Released_Start < 0.0 then
+               Released_Start := V.Time;
+            end if;
+            R.Longest_Released := Float'Max (R.Longest_Released, V.Time - Released_Start);
+         else
+            Released_Start := -1.0;
+         end if;
          for W in Wheel_Position loop
             if V.Speed > Lock_Min_Speed and then Plant.Wheel_Speed (V, W) < Lock_Fraction * V.Speed then
                if Lock_Start (W) < 0.0 then
@@ -262,7 +281,8 @@ procedure Scenario_Check is
       Without  : constant Result := Run (Name & "-off", Roads, Off_Position, Load, Accel_Gain);
    begin
       Put_Line (Name & ": abs " & Image (With_Abs.Distance, 1) & " m, lock " & Image (With_Abs.Max_Lock, 2) &
-                " s, " & Natural'Image (With_Abs.Release_Steps) & " release steps; off " &
+                " s, " & Natural'Image (With_Abs.Release_Steps) & " release steps, " &
+                Image (With_Abs.Longest_Released, 2) & " s without pressure; off " &
                 Image (Without.Distance, 1) & " m, lock " & Image (Without.Max_Lock, 2) & " s");
       Check (With_Abs.Fault = None, Name & ": fault " & Fault_Kind'Image (With_Abs.Fault) & " with ABS");
       Check (Without.Fault = None, Name & ": fault " & Fault_Kind'Image (Without.Fault) & " without ABS");
@@ -272,6 +292,9 @@ procedure Scenario_Check is
              Name & ": a wheel locked for " & Image (With_Abs.Max_Lock, 2) & " s with ABS");
       Check (With_Abs.Distance <= Distance_Ratio * Without.Distance,
              Name & ": ABS stopping distance exceeds " & Image (Distance_Ratio, 2) & " times the locked distance");
+      Check (With_Abs.Longest_Released <= Released_Limit,
+             Name & ": no caliper pressure for " & Image (With_Abs.Longest_Released, 2) & " s at full pedal with ABS");
+      Check (Without.Longest_Released = 0.0, Name & ": no caliper pressure at full pedal with the map off");
       Check (Near (With_Abs.Peak_Reading, Accel_Gain * With_Abs.Peak_Decel),
              Name & ": accelerometer reading does not follow its gain");
       Has_Run (Load.Terrain.Kind) := True;
@@ -302,6 +325,18 @@ procedure Scenario_Check is
                    Name & ": a run did not reach its washboard peak and trough");
       end case;
    end Surface_Pair;
+
+   --  Checks which caliper pressures count as time without pressure.
+   procedure Released_Check is
+      V : Plant.Vehicle;
+   begin
+      for W in Wheel_Position loop
+         V.Wheels (W).Pressure := 0.5 * Released_Pressure;
+      end loop;
+      Check (All_Released (V), "released: every caliper under the released pressure counts");
+      V.Wheels (Rear_Right).Pressure := 2.0 * Released_Pressure;
+      Check (not All_Released (V), "released: one caliper with pressure does not count");
+   end Released_Check;
 
    --  Checks wheel load of the plant model against values worked from its
    --  fields: level load, transfer, a crest under each axle, and washboard at
@@ -419,6 +454,7 @@ procedure Scenario_Check is
 
 begin
    Ada.Directories.Create_Path ("out");
+   Released_Check;
    Load_Check;
    Sensor_Check;
    Surface_Pair ("dry", (others => Plant.Dry_Asphalt), 1.15, 0.3);
