@@ -8,6 +8,7 @@
 --  short ones after, until the wheel decelerates past the threshold again.
 with Antilock.Units; use Antilock.Units;
 with Antilock.Parameters;
+with Antilock.Wheel;
 
 package Antilock.Channel with Pure, SPARK_Mode is
 
@@ -52,6 +53,41 @@ package Antilock.Channel with Pure, SPARK_Mode is
    function Command_Of (S : State) return Valve_Command is
      (Inlet_Closed => S.Current in Hold | Release or else (S.Current = Build and then not S.Build_Open),
       Outlet_Open  => S.Current = Release);
+
+   --  Phase after one step from phase From. Time is its phase timer with that
+   --  step counted, and Budget its release budget before it.
+   function Next_Phase
+     (From    : Phase;
+      Enabled : Boolean;
+      Accel   : Acceleration;
+      Slip    : Permille;
+      Time    : Microseconds;
+      Budget  : Microseconds;
+      T       : Parameters.Thresholds;
+      P       : Parameters.Set) return Phase
+   is (if not Enabled then Passive
+       else (case From is
+                when Passive =>
+                   (if Accel <= -T.Decel_Threshold or else Slip >= T.Slip_Release then Hold else Passive),
+                when Hold    =>
+                   (if Slip <= T.Slip_Recover then Build
+                    elsif Accel >= T.Reaccel_Threshold then Hold
+                    elsif Slip >= T.Slip_Release and then Budget >= P.Loop_Period_us then Release
+                    elsif Time >= P.Hold_Max_us then Build
+                    else Hold),
+                when Release =>
+                   (if Time >= P.Release_Pulse_us
+                      or else Accel >= T.Reaccel_Threshold
+                      or else Slip < T.Slip_Release
+                      or else Budget < P.Loop_Period_us
+                    then Hold
+                    else Release),
+                when Build   =>
+                   (if Accel <= -T.Decel_Threshold
+                      or else (Slip >= T.Slip_Release and then Budget >= P.Loop_Period_us)
+                    then Hold
+                    elsif Time >= P.Build_Max_us then Passive
+                    else Build)));
 
    procedure Init (S : out State; P : Parameters.Set)
      with Post => S.Current = Passive and then S.Command = Passive_Command
@@ -102,6 +138,15 @@ package Antilock.Channel with Pure, SPARK_Mode is
             and then (if C.Enabled and then S'Old.Current = Build and then S.Current /= Hold
                       then S.Current = (if Saturating_Add (S'Old.Time_In_Phase, P.Loop_Period_us)
                                            >= P.Build_Max_us
-                                        then Passive else Build));
+                                        then Passive else Build))
+            --  Stored speed, acceleration and slip are those of the new wheel speed.
+            and then S.Wheel_Speed = New_Speed
+            and then S.Accel = Wheel.Acceleration_Of (S'Old.Wheel_Speed, New_Speed, P.Loop_Period_us)
+            and then S.Slip = Wheel.Slip_Of (New_Speed, C.Reference)
+            --  Its next phase is Next_Phase of those values, so no other field
+            --  decides it.
+            and then S.Current = Next_Phase (S'Old.Current, C.Enabled, S.Accel, S.Slip,
+                                             Saturating_Add (S'Old.Time_In_Phase, P.Loop_Period_us),
+                                             S'Old.Release_Budget, C.Thresholds, P);
 
 end Antilock.Channel;

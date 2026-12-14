@@ -1,5 +1,3 @@
-with Antilock.Wheel;
-
 package body Antilock.Channel with SPARK_Mode is
 
    -----------
