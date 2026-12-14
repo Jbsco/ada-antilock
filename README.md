@@ -123,11 +123,13 @@ the phases, the slip, the wheel accelerations and the wheel loads per controller
 `docs/safety-case.md` lists the claims the core proves, the assumptions the board and the
 installation have to meet, and the hazards with their mitigations. `docs/hardware.md`
 describes the sensors, the hydraulic units the board can drive, the coil drivers, the
-valve relay and the supervisor. The non-goals of `DESIGN.md` D2 are enforced: no
-stability or traction control, no proportional or three-position valves, no brake by
-wire, no vehicle and no drivers in the core. Brake traction at crawl speed and yaw
-control are candidates in `ROADMAP.md`, Phases 7 and 8, outside the core until D2 is
-amended.
+valve relay and the supervisor.
+
+The non-goals of `DESIGN.md` D2 are enforced: no stability control, no engine torque
+requests, no proportional or three-position valves, no brake by wire, no vehicle and no
+drivers in the core. Brake traction at crawl speed is in scope as Phase 7 of `ROADMAP.md`,
+with no code in the core yet. Yaw control is a candidate, Phase 8, outside the core until
+D2 is amended.
 
 ## Verification policy
 

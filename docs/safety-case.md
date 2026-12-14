@@ -61,6 +61,9 @@ have to provide:
 | The pedal switch fails on | No release without pressure past the threshold as well | Proved (the pedal clause) |
 | The pressure sensor fails high | A pressure without the switch latches `Pedal_Mismatch` after the grace period | Proved |
 | The pump does not run while releasing | The pump clause; a pump failure is a bench and monitoring matter | Proved for the command; the motor is outside the core |
+| Traction, pedal-sourced: a closed inlet keeps pedal pressure from a wheel with grip while the driver brakes to stop | A bound on that hold in speed, pedal pressure and time, with every inlet open past it | Open, roadmap Phase 7 |
+| Traction, pump-sourced: pressure builds on a wheel without the pedal | A build bounded in speed, time, pressure and duty, and no release without the pedal (D2) | Open, roadmap Phase 7 |
+| Traction: one wheel spins while the driver brakes, the reference follows it, and an outlet opens on a wheel with grip | A vehicle speed that a spinning wheel does not raise | Open, roadmap Phase 7 |
 
 ## What the proof does not reach
 
