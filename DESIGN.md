@@ -2,7 +2,7 @@
 
 Decisions are dated and numbered. A reversal gets a new entry, never an edit.
 
-## D1. The GPL-3.0-or-later license (2026-10-19)
+## D1. GPL-3.0-or-later license (2026-10-19)
 
 The library shares its license with [adaflight](https://github.com/Jbsco/adaflight), the
 flight controller port in SPARK whose repository conventions this one follows, so that
@@ -12,11 +12,11 @@ that a brake controller derived from this one stays open.
 
 ## D2. Scope and non-goals (2026-10-19)
 
-The core computes valve commands for a hydraulic unit with two on/off solenoid valves per
-wheel (inlet open and outlet closed when de-energized) and a return pump, from four wheel
-speed samples, the longitudinal accelerometer, the pedal pressure and switch, the map
-switch and the supply voltage. It runs a bounded slip cycle per wheel and a fault monitor,
-and it decides the valve relay, the pump and the warning lamp.
+The core computes valve commands for a hydraulic unit with a return pump and two on/off
+solenoid valves per wheel (inlet open and outlet closed when de-energized). The core's
+inputs are four wheel speed samples, the longitudinal accelerometer, pedal pressure, the
+pedal and map switches and supply voltage. The core runs a bounded slip cycle per wheel
+and a fault monitor, and it decides the valve relay, pump and warning lamp.
 
 Non-goals, enforced:
 
@@ -30,15 +30,16 @@ Non-goals, enforced:
 - No board drivers in the core: the target crate reads the sensors and drives the coils.
 
 Amended 2026-10-19: the traction and stability non-goals stand, and `ROADMAP.md` records
-two candidates for a later entry here: brake traction at crawl speed on a twelve-valve
-unit, which is an electronic differential lock and covers launch, and yaw control on
-loose surfaces from the board's gyro and a steering angle sensor. The first downstream
-vehicle is a part-time four-wheel-drive truck whose owner wants locked four-wheel drive
-predictable on loose surfaces at speed, with casual rallycross in view. Both candidates
-build pressure without the pedal, which the enable clause of `Antilock.Controller.Step`
-forbids, so opening either one splits that claim into no release without the pedal and a
-build without it bounded in speed, time, pressure and duty, and adds the hazard to
-`docs/safety-case.md` before any code.
+two candidates for a later entry here. The first is brake traction at crawl speed on a
+twelve-valve unit, which is an electronic differential lock and covers launch. The second
+is yaw control on loose surfaces from the board's gyro and a steering angle sensor. The
+first downstream vehicle is a part-time four-wheel-drive truck whose owner wants locked
+four-wheel drive predictable on loose surfaces at speed, with casual rallycross in view.
+
+Both candidates build pressure without the pedal, which the enable clause of
+`Antilock.Controller.Step` forbids. Opening either one splits that claim in two: no
+release without the pedal, and a build without it bounded in speed, time, pressure and
+duty. It also adds the hazard to `docs/safety-case.md` before any code.
 
 Amended 2026-12-13: traction control is a feature of this library, and the first non-goal
 above no longer covers it. It acts through the brakes, and engine torque requests stay a
@@ -65,12 +66,11 @@ from these claims and from its hazards in `docs/safety-case.md`, before any code
   platform code.
 - `tests/` is the host crate `antilock_tests`: a longitudinal vehicle model and the
   scenario checker, Ada with floating point, outside SPARK.
-- `tools/` holds the repository tooling: the vehicle generator and the markdown and
+- `tools/` contains repository tooling: the vehicle generator and the markdown and
   changed-units checks.
-- `params/` holds the example vehicle file. A vehicle keeps its own file in its own
+- `params/` contains the example vehicle file. A vehicle keeps its own file in its own
   repository and names it in `.env.override`.
-- `docs/` holds the safety case, the hardware notes, the parameter reference and the
-  board notes.
+- `docs/` contains the safety case, hardware notes, parameter reference and board notes.
 - Target crates will sit under `targets/<board>/` as they land.
 
 Each crate is an Alire crate with its own manifest.
@@ -79,12 +79,19 @@ Each crate is an Alire crate with its own manifest.
 
 Every unit in `core/` is SPARK and proves at level 2 with no `pragma Assume` and no
 justified suppression. The proof covers absence of run-time errors (Silver) and the
-functional contracts of `docs/safety-case.md`: the valve command follows the phase, a
-disabled channel is passive, a release pulse is bounded, release draws on a budget,
-release starts only on a slipping wheel, the pump runs with an open outlet, and the
-controller energizes nothing without the pedal, below the speed floor, with the map off,
-outside the supply range, with a sensor down or after a fault. `prove.do` prints the
-assume count on every run. The plant model and the checker are tested, not proved.
+functional contracts of `docs/safety-case.md`:
+
+- valve command follows the phase
+- disabled channel is passive
+- release pulse is bounded
+- release draws on a budget
+- release starts only on a slipping wheel
+- pump runs with an open outlet
+- controller energizes nothing without the pedal, below the speed floor, with the map off,
+  outside the supply range, with a sensor down or after a fault
+
+`prove.do` prints the assume count on every run. The plant model and its checker are
+tested, not proved.
 
 ## D5. Integer units (2026-10-19)
 
@@ -101,104 +108,117 @@ postcondition, so the bound is proved rather than hidden.
 
 `tools/gen-vehicle.py` reads a vehicle YAML file and writes `Antilock.Vehicle`, a package
 with one constant of `Antilock.Parameters.Set`. The generator takes every field's range
-and default from the Ada specification, so a range exists once; it refuses a value out of
+and default from the Ada specification, so a range exists once. It refuses a value out of
 range, an unknown key, and a set that breaks the conditions of
-`Antilock.Parameters.Valid`, and the generated package asserts `Valid` again at
-elaboration. The core proves for every parameter set that `Valid` admits, so a vehicle
-file never changes what is proved. `.env` names the board and the vehicle file for a
-build; `.env.override`, untracked, replaces them on one machine.
+`Antilock.Parameters.Valid`. The generated package asserts `Valid` again at elaboration.
+The core proves for every parameter set that `Valid` admits, so a vehicle file never
+changes what is proved. `.env` names the board and the vehicle file for a build;
+`.env.override`, untracked, replaces them on one machine.
 
-## D7. The control cycle (2026-10-19)
+## D7. Control cycle (2026-10-19)
 
-Each wheel runs the cycle of `Antilock.Channel`: passive, hold when the wheel decelerates
-past the map's threshold or slips past the release threshold, release in pulses of
-`Release_Pulse_us` while the slip stays past the release threshold without the wheel
-re-accelerating and the budget lasts, hold again while the wheel re-accelerates, build
-once its slip falls to the recover threshold, as one inlet pulse and then short ones with
-pauses, until the wheel decelerates past the threshold again. A hold without recovery or
-release lasts at most `Hold_Max_us` and a build at most `Build_Max_us`. Holding through
-the recovery matters on ice, where a released wheel takes a second to spin back up: a
-release pulse there spends budget without lowering a pressure that is already below the
-road's torque, and a build before the recovery locks the wheel again.
-The thresholds come from one of eleven maps, selected by a twelve-position switch whose
-position 12 is off, the dial convention of the Bosch Motorsport ABS M5, so a driver of
-either system meets the same dial.
+Each wheel runs the cycle of `Antilock.Channel`:
+
+- passive
+- hold when the wheel decelerates past the map's threshold or slips past the release
+  threshold
+- release in pulses of `Release_Pulse_us`, while slip stays past the release threshold
+  without the wheel re-accelerating and the budget lasts
+- hold again while the wheel re-accelerates
+- build once its slip falls to the recover threshold, as one inlet pulse and then short
+  ones with pauses, until the wheel decelerates past the threshold again
+
+A hold without recovery or release lasts at most `Hold_Max_us` and a build at most
+`Build_Max_us`.
+
+Holding through recovery matters on ice, where a released wheel takes a second to spin
+back up. A release pulse there spends budget without lowering a pressure that is already
+below the road's torque. A build before recovery locks the wheel again.
+
+Thresholds come from one of eleven maps, selected by a twelve-position switch whose
+position 12 is off. That is the dial convention of the Bosch Motorsport ABS M5, so a
+driver of either system meets the same dial.
 
 Amended 2026-12-13: a hold ends at `Hold_Max_us` only while slip is under the release
 threshold. Past that threshold with a spent budget, a hold lasts until the budget
 refills (D12).
 
-## D8. The reference speed (2026-10-19)
+## D8. Reference speed (2026-10-19)
 
 The vehicle reference is the fastest wheel, held up by a ramp when every wheel falls
-faster than the vehicle does: the previous reference less the accelerometer's measured
-deceleration, capped at the parameter `Max_Vehicle_Decel`, plus a margin, over one loop
-period. A locked four-wheel-drive train can bring all four wheels down together; the ramp
-keeps the slip visible for the length of the budget. The ramp follows the measurement
-rather than the parameter because on ice the vehicle sheds 0.5 m/s2 while the wheels
-stop in a tenth of a second: a ramp at the dry-road parameter would run the reference
-down to the speed floor within two seconds and end control with the wheels locked. The
-accelerometer is therefore part of the controller, and a board without one reports
-`Sensors_OK` false.
+faster than the vehicle does. Over one loop period the ramp subtracts the accelerometer's
+measured deceleration, capped at the parameter `Max_Vehicle_Decel`, plus a margin, from
+the previous reference. A locked four-wheel-drive train can bring all four wheels down
+together, and the ramp keeps slip visible for as long as the budget lasts.
 
-## D9. The three-channel layout (2026-10-19)
+The ramp follows the measurement rather than the parameter, because on ice the vehicle
+sheds 0.5 m/s2 while its wheels stop in a tenth of a second. A ramp at the dry-road
+parameter would run the reference down to the speed floor within two seconds and end
+control with wheels locked. The accelerometer is therefore part of the controller, and a
+board without one reports `Sensors_OK` false.
+
+## D9. Three-channel layout (2026-10-19)
 
 A hydraulic unit with one rear channel (`Rear_Axle_Combined`) takes the axle's speed
-sample as the rear left wheel. The rear left channel drives both rear outputs and the
-rear right channel is never stepped. The sensor can then sit at the pinion or the
-driveshaft, and the rear logic is select-low by construction.
+sample as the rear left wheel. The rear left channel drives both rear outputs and the rear
+right channel is never stepped. The sensor can then sit at the pinion or driveshaft, and
+rear logic is select-low by construction.
 
-## D10. Faults, the relay and the supply range (2026-10-19)
+## D10. Faults, relay and supply range (2026-10-19)
 
 A fault latches until `Init`: a wheel without edges while the vehicle moves off the pedal
 for longer than the grace period, a sensor the board reports failed, or pedal pressure
 without the pedal switch. A fault drops the valve relay, which de-energizes every coil
 whatever the commands say, and lights the lamp. The supply range only inhibits control
-while it lasts, since the voltage sags during cranking and recovers. A wheel without
-edges is counted only off the pedal, because a wheel the driver holds locked stops
-emitting edges too.
+while it lasts, since voltage sags during cranking and recovers. A wheel without edges is
+counted only off the pedal, because a wheel the driver keeps locked stops emitting edges
+too.
 
-## D11. The pump policy (2026-10-19)
+## D11. Pump policy (2026-10-19)
 
 The pump runs while any channel releases, and for `Pump_Run_On_us` after a release, and
 only while the controller is enabled. A release without the pump fills the low-pressure
 accumulator and the pedal sinks; a pump without a release does nothing but wear.
 
-## D12. The release budget (2026-10-19)
+## D12. Release budget (2026-10-19)
 
 Each channel may release for `Release_Budget_us` within each fixed window of
-`Release_Window_us`, and the budget refills at the window's end. Over any sliding
-interval of one window's length the release time is therefore at most twice the budget.
-The bound caps what a wrong release can take from the driver: a channel that releases on
-a bad signal returns the pedal's pressure after the budget, and the window gives it back.
+`Release_Window_us`, and the budget refills at the window's end. Over any sliding interval
+of one window's length, release time is therefore at most twice the budget. The bound caps
+what a wrong release can take from the driver: a channel that releases on a bad signal
+returns the pedal's pressure after the budget, and the window gives it back.
 
 Amended 2026-12-13: a channel does not return the pedal's pressure after its budget while
 slip reads past the release threshold. It stays in hold with its inlet closed until the
 budget refills, then releases again. The washboard run of D17 has 1.9 s of released
 brakes that way, and `ROADMAP.md` has the open question.
 
-## D13. The host plant model (2026-10-19)
+## D13. Host plant model (2026-10-19)
 
-`tests/` integrates a longitudinal vehicle: four wheels on the Burckhardt tire curve
-(dry asphalt, wet asphalt, snow, ice), caliper pressure as a first-order lag toward the
-master cylinder with the inlet open and toward zero with the outlet open, tooth-edge
-sensors from the wheel angle, and the longitudinal acceleration of the body. The
-scenario checker brakes from 80 km/h on each surface and on a split surface, with the
-map on and off, and holds the stopping distance ratio, the longest wheel lock, the valve
-behaviour below the speed floor and with the map off, and the fault state against
-limits. The limits are a regression gate for the cycle and the monitor, not a prediction
-for a vehicle: the model has no load transfer, no lateral dynamics and no valve delay.
+`tests/` integrates a longitudinal vehicle:
+
+- four wheels on the Burckhardt tire curve (dry asphalt, wet asphalt, snow, ice)
+- caliper pressure as a first-order lag toward the master cylinder with its inlet open and
+  toward zero with its outlet open
+- tooth-edge sensors from wheel angle
+- longitudinal acceleration of the body
+
+The scenario checker brakes from 80 km/h on each surface and on a split surface, with the
+map on and off. Its limits are on stopping distance ratio, longest wheel lock, valve
+behaviour below the speed floor and with the map off, and fault state. These limits are a
+regression gate for the cycle and the monitor, not a prediction for a vehicle: the model
+has no load transfer, no lateral dynamics and no valve delay.
 
 Amended 2026-12-13: D17 adds load transfer and road profiles to the model.
 
-## D14. The first target (2026-10-19)
+## D14. First target (2026-10-19)
 
 The first board is the CLRacing F4S, an STM32F405RGT6 flight controller with an MPU-6000
-on SPI, whose pads the pin plan in `docs/boards/clracing-f4s.md` reassigns to four
-wheel speed inputs, ten outputs for the coils, the pump and the relay, two pressure
-inputs, the map ladder and the pedal switch. The target crate is roadmap Phase 1. The
-plan is taken from the CLRACINGF4 target map and has to be confirmed against a resource
-dump of the board before the first bench run.
+on SPI. The pin plan in `docs/boards/clracing-f4s.md` reassigns its pads to four wheel
+speed inputs, ten outputs for coils, pump and relay, two pressure inputs, the map ladder
+and the pedal switch. Its target crate is roadmap Phase 1. The plan is taken from the
+CLRACINGF4 target map and has to be confirmed against a resource dump of the board before
+its first bench run.
 
 ## D15. Sanitization (2026-10-19)
 
