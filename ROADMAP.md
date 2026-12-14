@@ -57,9 +57,38 @@ gates on `main` are green.
 - Whether the loop period should follow the wheel edges at low speed instead of the
   fixed 5 ms, where a 48-tooth ring on a large tire gives an edge every 9 ms at 20 km/h.
 - How the controller should behave in a locked part-time four-wheel-drive train beyond
-  the reference ramp of D8; no published motorsport calibration covers it.
+  the reference ramp of D8; no published motorsport calibration covers it. A drive-train
+  state input is a candidate (D18), after a plant scenario with a coupled train.
 - Whether a handbrake switch input should set the rear channels passive, so a deliberate
   rear lock with the pedal applied does not spend the release budget on a caliper the
   handbrake holds.
 - Whether `teeth` should be per axle, since a ring inside a live axle tube is far smaller
   than one on a front hub and the sensor's pitch guideline caps the count by diameter.
+- Whether a build should be faster after a wheel reloads. Past the crest of D17 the build
+  returns pressure to 6011 kPa in 0.5 s, and the stop is about 1.2 m longer than with the
+  map off. Wheel re-acceleration marks a reload, so a rule from wheel speed alone comes
+  first.
+- Whether the deceleration trigger of D7 should act where the brakes cannot lock a wheel,
+  or where load swings. With pitch transfer on dry asphalt it puts a front channel in hold
+  at 1.9 % slip (D17), and on washboard the stop is about 5.2 m longer with the map on.
+  D18 has the runs without that trigger.
+- What should bound a release where every wheel turns at one speed below the reference.
+  Near its end, the washboard run of D17 has 1.9 s of released brakes below 1.2 m/s, until
+  the reference reaches the speed floor. The plant's acceleration sample reads low there,
+  which is the open accelerometer hazard of `docs/safety-case.md`.
+- How the plant model should give the controller its acceleration below about 2 m/s.
+  Vehicle deceleration alternates from one integration step to the next there, and the one
+  sample that the checker takes reads low (D17). A mean over the control period removes
+  that in a probe, and a stable wheel step would remove its cause.
+- Whether a load estimate per wheel should be an optional core input (D18). It waits for
+  a source that sees one wheel's load, which a body accelerometer does not. A hold in
+  place of a deep release on an unloaded wheel waits for it too.
+- What bounds a Phase 7 build. A coil-on budget for changeover and intake coils joins its
+  duty budgets as a claim (D18). In pressure, a bound by measurement needs an input per
+  wheel circuit, where the first board plans two. A bound by time needs the valve response
+  that the Phase 2 rig measures.
+- Which board drives Phase 7. Its four more coil outputs do not fit the first board, whose
+  pads leave no spare output (`docs/boards/clracing-f4s.md`). A second board or an output
+  expander would take them.
+- Whether a low-speed turn assist joins the Phase 8 family: one inside rear build under a
+  speed ceiling, with steering angle past a threshold. It is last in order.

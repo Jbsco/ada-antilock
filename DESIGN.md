@@ -268,3 +268,51 @@ is as it was before this entry.
 The model has no suspension travel, no tire relaxation, no lateral dynamics and no valve
 delay, and a locked wheel on a loose surface builds no wedge. These limits are a
 regression gate, as in D13, and no prediction for a vehicle.
+
+## D18. Load and drive-train candidates (2026-12-13)
+
+We reviewed proposals for wheel load, unloaded wheels and drive-train state against the
+runs of D17. No decision here amends D2 or a proved claim, and `ROADMAP.md` lists each
+question that stays open.
+
+- Build after a reload: open question. Past the crest of D17 the build returns pressure to
+  6011 kPa in 0.5 s. Wheel re-acceleration marks a reload, so a rule from wheel speed
+  alone comes before any load input.
+- Load estimate per wheel as an optional core input: candidate, not scheduled. A body
+  accelerometer gives pitch transfer and not one wheel's load over washboard, and travel
+  sensors are a vehicle matter. An estimate would shorten or defer a build and never
+  start a release, so the release claims would stay as proved.
+- Unloaded wheel: no rule now. Wheel speeds do not tell a crest from ice, so a hold in
+  place of a deep release waits for a load estimate. In the crest run with the map on, the
+  reference of D8 stayed within 0.25 m/s of vehicle speed down to 3 m/s.
+- Drive-train state input with three states, free, locked and locked low range:
+  candidate. The plant model has no coupled train, so a scenario with one comes first.
+- Loss of an optional input: rule for each such input. One that fails its range or
+  plausibility check goes invalid, the core runs its plain cycle, and no fault latches.
+  D10 stays as written for sensors that the cycle depends on.
+- Coil-on budget for changeover and intake coils: joins the claims that Phase 7 needs.
+- Low-speed turn assist: candidate in the Phase 8 family, last in order.
+
+One measurement came with this review. With the deceleration trigger removed from the
+passive phase of D7, the plant stops shorter with the map on in each load scenario of D17.
+
+| Scenario | With the trigger | Without it |
+|---|---|---|
+| Pitch transfer, dry asphalt | 31.5 m | 29.7 m |
+| Pitch transfer, wet asphalt | 35.4 m | 35.3 m |
+| Crest on dry asphalt | 37.5 m | 35.8 m |
+| Washboard on dry asphalt | 36.5 m | 32.4 m |
+
+On level snow the stop is 0.7 m longer without it. Past the crest, pressure is back after
+0.62 s without it, against 0.56 s with it and the 0.60 s limit of D17. The washboard run
+with the trigger includes the 2.2 m that D17 records with released brakes. Without it an
+outlet is open on 192 channel steps of that run, against 824 with it. The plant has no
+valve delay and no tire relaxation, so these runs do not settle whether that trigger
+should change.
+
+Not adopted: a rolling radius table by suspension travel, load read from travel alone, a
+hold meant to keep an unloaded wheel turning, and travel sensing to find a spinning wheel.
+Travel gives spring force without damper force. A caliper at pressure stops an unloaded
+wheel, as the crest run with the map off shows. Wheel speeds already find a spinning
+wheel. It seems plausible that load changes rolling radius by little against the example
+vehicle file's release thresholds of 12 % and more. That change is unmeasured here.
