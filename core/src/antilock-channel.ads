@@ -1,11 +1,16 @@
 --  Anti-lock cycle of one wheel. Passive leaves pedal and caliper
---  connected. Hold closes its inlet when a wheel decelerates past the
---  threshold, and keeps it closed while that wheel re-accelerates.
---  Release opens its outlet in bounded pulses while a wheel slips past
---  the release threshold without re-accelerating and its release budget
---  lasts. Build pulses the inlet open again once slip falls to the
---  recover threshold or a hold reaches its limit, a long pulse first and
---  short ones after, until that wheel decelerates past the threshold again.
+--  connected. Hold closes the inlet when a wheel decelerates past its
+--  threshold or slips past the release threshold, and keeps it closed
+--  while that wheel re-accelerates. Release opens the outlet in bounded
+--  pulses while a wheel slips past the release threshold without
+--  re-accelerating and its release budget lasts.
+--
+--  Build pulses the inlet open again once slip falls to the recover
+--  threshold or a hold reaches its limit, a first pulse and then later
+--  ones with pauses. A build ends in a hold when that wheel decelerates
+--  past its threshold again, or slips past the release threshold with a
+--  release step left. Otherwise a build that reaches its own limit ends
+--  passive.
 with Antilock.Units; use Antilock.Units;
 with Antilock.Parameters;
 with Antilock.Wheel;
