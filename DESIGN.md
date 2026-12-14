@@ -161,6 +161,8 @@ behaviour below the speed floor and with the map off, and the fault state agains
 limits. The limits are a regression gate for the cycle and the monitor, not a prediction
 for a vehicle: the model has no load transfer, no lateral dynamics and no valve delay.
 
+Amended 2026-12-13: D17 adds load transfer and road profiles to the model.
+
 ## D14. The first target (2026-10-19)
 
 The first board is the CLRacing F4S, an STM32F405RGT6 flight controller with an MPU-6000
@@ -186,3 +188,83 @@ staged or committed; the first push failed on exactly this case.
 
 The sources use the Ada 2012 forms of aggregates and assignment, as adaflight does, so
 code moves between the two without edits.
+
+## D17. Normal load in the plant model (2026-12-13)
+
+The plant model of D13 gave each wheel a fixed load. `Plant.Normal_Load` adds two effects
+where a scenario sets them. Pitch transfer moves load from rear axle to front axle in
+proportion to braking force and to `CG_Height` over `Wheelbase`, behind a first-order lag
+of `Tau_Pitch`. A road profile scales each axle's load, pitch transfer included, while it
+passes a stretch: a crest leaves a fraction of that load, and washboard swings the
+fraction about one.
+
+The five scenarios of D13 run with `CG_Height` at zero on a level road. Their traces equal
+those of the model before this entry in each column that it had, and gain a load column
+per wheel. We kept them unchanged so that the gate for the cycle did not move with the
+model. Four scenarios add a center of gravity 0.65 m high over a 2.65 m wheelbase, braking
+from 80 km/h on map 6 as the others do.
+
+| Scenario | Map on | Map off | Limit on the ratio |
+|---|---|---|---|
+| Pitch transfer, dry asphalt | 31.5 m | 31.0 m | 1.10 |
+| Pitch transfer, wet asphalt | 35.4 m | 48.4 m | 0.85 |
+| Crest on dry asphalt: 3 m at 0.1 of wheel load, 13.9 m into the stop | 37.5 m | 36.3 m | 1.10 |
+| Washboard on dry asphalt: load swing of 0.6 every 0.75 m, from 8.9 m into the stop | 36.5 m | 31.3 m | 1.25 |
+
+Each run with the map on keeps wheel lock under 0.3 s. Past the crest the slowest wheel
+turns at 0.8 of vehicle speed 0.05 s after its load returns, against a limit of 0.10 s.
+Its caliper is back at 0.9 of its earlier pressure after 0.56 s, against a limit of 0.60
+s. The checker also confirms that each profile has a run that reached its full depth, and
+that locked wheels slow the vehicle in proportion to the load that a profile leaves.
+
+Three of these runs stop no shorter with the map on, and the limits record that without
+accepting it.
+
+With pitch transfer on dry asphalt, 8000 kPa at the pedal does not lock a front wheel of
+this plant. With the map off, a front wheel stays at 0.95 of vehicle speed and each rear
+wheel locks. With the map on, the front left channel enters hold on the deceleration
+trigger 0.13 s after the pedal moves, at 1.9 % slip and 3500 kPa. Its build comes within
+50 kPa of pedal pressure about 1.3 s later, and the run ends about 0.5 m longer.
+
+Over the crest the front left channel releases from 7159 kPa to 580 kPa. The build of D7
+returns pressure to 6011 kPa in the 0.5 s that `Build_Max_us` allows, and the channel then
+goes passive. Deceleration is 5.0 m/s² during that build, against 9.0 m/s² after it. With
+the map off, the rear wheels are locked before the crest, as with pitch transfer alone.
+The front wheels lock on it, and all four stay locked past it, at 7.4 m/s².
+
+On washboard, from the start of the stretch down to 3 m/s, the front left channel is in
+hold for 0.45 of the trace samples and the rear left for 0.65. Front left pressure is 4634
+kPa 2.0 s into the stop, against 7999 kPa with the map off. It seems plausible that the
+swing in load reads as wheel deceleration past the map's threshold.
+
+Near its end, that run has its brakes released. For 1.9 s from 3.3 s into the stop, every
+caliper is under 100 kPa with 8000 kPa at the pedal, and the vehicle rolls 2.2 m at about
+1.2 m/s. No other run with the map on has a sample with every caliper under 100 kPa at
+full pedal.
+
+The reference of D8 reads 1.87 m/s when that time begins, above wheels that turn at
+vehicle speed, so slip reads 36 %. It falls at 0.2 m/s² to `Speed_Floor`, where each
+channel goes passive and pressure returns. Until then each channel stays in hold between
+release pulses.
+
+The cause is in the plant model. From 2.9 s into the stop, for 0.19 s, vehicle
+deceleration in the model swings by 3.3 m/s² or more within each control period. Early in
+that time, at 2.0 m/s, it steps between about 8 and 2 m/s² on alternate integration steps,
+and the front wheel speeds step with it.
+
+The checker takes one acceleration sample on every tenth step. In that time each sample is
+within 0.3 m/s² of the lowest deceleration of its period. The samples average 1.2 m/s²
+while the vehicle slows at 4.2 m/s², so the ramp of D8 falls slower than the vehicle. The
+reference is 0.09 m/s above vehicle speed when that time begins and 0.64 m/s above it at
+its end.
+
+With the mean acceleration of its ten plant steps as the controller's input, that run has
+no sample with every caliper under 100 kPa at full pedal, and it stops in 34.1 m. The
+checker's sample is as it was, and that change is left for a later entry.
+
+`docs/safety-case.md` lists an accelerometer that reads low as an open hazard, and `core/`
+is as it was before this entry.
+
+The model has no suspension travel, no tire relaxation, no lateral dynamics and no valve
+delay, and a locked wheel on a loose surface builds no wedge. These limits are a
+regression gate, as in D13, and no prediction for a vehicle.

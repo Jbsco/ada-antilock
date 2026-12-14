@@ -66,6 +66,12 @@ The state of `main`:
   140.2 m against 192.6 m, a split surface 32.8 m against 37.5 m, with no wheel locked longer
   than 0.3 s on those four and 0.49 s on snow; on ice neither run stops within the 20 s window
   and no wheel locks with the map on.
+- Load scenarios on the plant model, with pitch transfer: dry asphalt 31.5 m with the map
+  on against 31.0 m with it off, and wet asphalt 35.4 m against 48.4 m. A crest gives 37.5
+  m against 36.3 m, and washboard 36.5 m against 31.3 m. Caliper pressure is back 0.56 s
+  after a wheel reloads past the crest. Near its end, the washboard run with the map on
+  has 1.9 s of released brakes below 1.2 m/s, which a low acceleration sample in the plant
+  model starts. `DESIGN.md` D17 has what these runs show.
 - No target builds yet. `docs/boards/clracing-f4s.md` contains the pin plan of the first board
   and `flash.do` the DFU recipe; `ROADMAP.md` has the phases.
 
@@ -110,7 +116,7 @@ generator's parser.
 
 A change is finished when `verify.do` is green. The scenario traces land in `tests/out`
 as CSV, one per run, with the vehicle and wheel speeds, the reference, the pressures,
-the phases, the slip and the wheel accelerations per controller step.
+the phases, the slip, the wheel accelerations and the wheel loads per controller step.
 
 ## Safety model
 
@@ -132,8 +138,9 @@ amended.
   gate. `tools/changed-units.py` selects the units a change touched for a local run.
 - The scenario gate holds the stopping distance ratio, the longest wheel lock, the valve
   behaviour below the speed floor and with the map off, and the fault state against
-  limits, with the example vehicle. The limits are a regression gate for the cycle, not
-  a prediction for a vehicle (`DESIGN.md` D13).
+  limits, with the example vehicle. Load scenarios add limits on wheel spin-up and
+  pressure recovery after a crest. The limits are a regression gate for the cycle, not a
+  prediction for a vehicle (`DESIGN.md` D13).
 - `style.do` fails on a compile warning, on markdown the local viewer would not render, on
   a local path, on a downstream vehicle's name anywhere, and on a sibling project's name
   outside this file and the design ledger.
