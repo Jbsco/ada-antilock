@@ -95,7 +95,8 @@ package Antilock.Channel with Pure, SPARK_Mode is
 
    procedure Init (S : out State; P : Parameters.Set)
      with Post => S.Current = Passive and then S.Command = Passive_Command
-                  and then not S.Pump_Request and then S.Release_Budget = P.Release_Budget_us;
+                  and then not S.Pump_Request and then S.Pump_Run_On = 0
+                  and then S.Release_Budget = P.Release_Budget_us;
 
    --  One control step of one wheel at its new speed.
    procedure Step (S : in out State; New_Speed : Speed; C : Context; P : Parameters.Set)
@@ -163,6 +164,14 @@ package Antilock.Channel with Pure, SPARK_Mode is
                      = (if Saturating_Add (S'Old.Window_Elapsed, P.Loop_Period_us) >= P.Release_Window_us
                         then P.Release_Budget_us
                         elsif S.Current = Release then S'Old.Release_Budget - P.Loop_Period_us
-                        else S'Old.Release_Budget);
+                        else S'Old.Release_Budget)
+            --  Pump run-on is full at each step of a release and falls by one loop
+            --  period at each later step, down to zero. A channel's pump is requested
+            --  while it releases, and after that until that time is zero.
+            and then S.Pump_Run_On = (if S.Current = Release then P.Pump_Run_On_us
+                                      elsif S'Old.Pump_Run_On > P.Loop_Period_us
+                                      then S'Old.Pump_Run_On - P.Loop_Period_us
+                                      else 0)
+            and then S.Pump_Request = (S.Current = Release or else S.Pump_Run_On > 0);
 
 end Antilock.Channel;
