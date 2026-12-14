@@ -453,6 +453,235 @@ procedure Scenario_Check is
       Check (Plant.Longitudinal_Accel (V) = 0, "sensor: accelerometer with no gain reads zero");
    end Sensor_Check;
 
+   --  Checks one step of an enabled channel from a set state: each way out
+   --  of a hold and a build, a spent budget in passive and in release, and
+   --  then a sweep of each phase over threshold values.
+   procedure Channel_Check is
+      package Channel renames Antilock.Channel;
+      use type Channel.Phase;
+
+      T         : constant Antilock.Parameters.Thresholds := P.Maps (6);
+      Dt        : constant Microseconds := P.Loop_Period_us;
+      Reference : constant Speed := 10_000;
+      High_Slip : constant Permille := 500;
+      Mid_Slip  : constant Permille := (T.Slip_Recover + T.Slip_Release) / 2;
+
+      --  Speed change over one loop period that reads a threshold, mm/s.
+      function At_Threshold (Threshold : Acceleration) return Integer is
+        (Integer (Float (Threshold) * Float (Dt) / 1.0E6));
+
+      Rising  : constant Integer := At_Threshold (T.Reaccel_Threshold);
+      Falling : constant Integer := -At_Threshold (T.Decel_Threshold);
+
+      --  Wheel speed that reads Slip against Reference, mm/s.
+      function Wheel_At (Slip : Permille) return Integer is
+        (Integer (Reference) - Integer (Slip) * Integer (Reference) / 1_000);
+
+      --  State one step after phase From. Its wheel changes speed by Change
+      --  and then reads Slip. Window is the time since its budget was refilled.
+      --  Open and Pulse are its build state. Its valve command and pump request
+      --  are those of its phase, and a release starts with its pump run-on set.
+      function After
+        (From   : Channel.Phase;
+         Time   : Microseconds;
+         Budget : Microseconds;
+         Change : Integer := 0;
+         Slip   : Permille := High_Slip;
+         Window : Microseconds := 0;
+         Open   : Boolean := True;
+         Pulse  : Microseconds := Dt) return Channel.State
+      is
+         Wheel : constant Integer := Wheel_At (Slip);
+         S     : Channel.State :=
+           (Current => From, Time_In_Phase => Time, Wheel_Speed => Speed (Wheel - Change),
+            Release_Budget => Budget, Window_Elapsed => Window, Build_Open => Open, Build_Pulse => Pulse,
+            Pump_Run_On => (if From = Channel.Release then P.Pump_Run_On_us else 0),
+            Pump_Request => From = Channel.Release, others => <>);
+      begin
+         S.Command := Channel.Command_Of (S);
+         Channel.Step (S, Speed (Wheel), (Enabled => True, Reference => Reference, Thresholds => T), P);
+         return S;
+      end After;
+
+      --  Phase that D7, D12 and D19 give an enabled channel one step after
+      --  phase From. Time counts that step, and Budget is what the step before
+      --  left.
+      function Next_Phase
+        (From   : Channel.Phase;
+         Slip   : Permille;
+         Change : Integer;
+         Time   : Microseconds;
+         Budget : Microseconds) return Channel.Phase
+      is
+         Recovered : constant Boolean := Slip <= T.Slip_Recover;
+         Slipping  : constant Boolean := Slip >= T.Slip_Release;
+         Speeds_Up : constant Boolean := Change >= Rising;
+         Slows     : constant Boolean := Change <= Falling;
+         Step_Left : constant Boolean := Budget >= Dt;
+      begin
+         case From is
+            when Channel.Passive =>
+               return (if Slows or else Slipping then Channel.Hold else Channel.Passive);
+            when Channel.Hold =>
+               return (if Recovered then Channel.Build
+                       elsif Speeds_Up then Channel.Hold
+                       elsif Slipping and then Step_Left then Channel.Release
+                       elsif Time >= P.Hold_Max_us then Channel.Build
+                       else Channel.Hold);
+            when Channel.Release =>
+               return (if Time >= P.Release_Pulse_us or else Speeds_Up or else not Slipping or else not Step_Left
+                       then Channel.Hold
+                       else Channel.Release);
+            when Channel.Build =>
+               return (if Slows or else (Slipping and then Step_Left) then Channel.Hold
+                       elsif Time >= P.Build_Max_us then Channel.Passive
+                       else Channel.Build);
+         end case;
+      end Next_Phase;
+
+      --  Steps a channel from each phase and build state over values of slip,
+      --  speed change and budget: each threshold with a value on each side,
+      --  and both ends of each range. Starts from each loop period up to a
+      --  limit per phase, and from the longest time. Reports the first step
+      --  whose slip differs from the value set, whose phase differs from
+      --  Next_Phase, or whose phase timer differs from the time that phase
+      --  gives.
+      procedure Sweep is
+         type Slip_List is array (Positive range <>) of Permille;
+         type Change_List is array (Positive range <>) of Integer;
+         type Time_List is array (Positive range <>) of Microseconds;
+         type Build_State is record
+            Open  : Boolean;
+            Pulse : Microseconds;
+         end record;
+         type Build_List is array (Positive range <>) of Build_State;
+
+         --  Highest slip that a wheel reads after it gains Change, permille.
+         function Top_Slip (Change : Integer) return Permille is
+         begin
+            for Slip in reverse Permille loop
+               if Change <= Wheel_At (Slip) then
+                  return Slip;
+               end if;
+            end loop;
+            return Permille'First;
+         end Top_Slip;
+
+         --  Speed change that reads the largest acceleration, mm/s.
+         Fastest : constant Integer := At_Threshold (Acceleration'Last);
+         Slips   : constant Slip_List :=
+           (0, T.Slip_Recover, T.Slip_Recover + 1, Mid_Slip, T.Slip_Release - 1, T.Slip_Release, High_Slip,
+            Top_Slip (Fastest), Top_Slip (Rising + 1), Top_Slip (Rising), Permille'Last);
+         Changes : constant Change_List :=
+           (-Fastest, Falling - 1, Falling, Falling + 1, 0, Rising - 1, Rising, Rising + 1, Fastest);
+         Budgets : constant Time_List :=
+           (0, Dt - 1, Dt, 2 * Dt, P.Release_Budget_us / 2, P.Release_Budget_us);
+         Limit   : constant array (Channel.Phase) of Microseconds :=
+           (Channel.Passive => 2 * Dt, Channel.Hold => P.Hold_Max_us,
+            Channel.Release => 2 * Dt, Channel.Build => P.Build_Max_us);
+         --  Closed before a first build, then open and closed with a first and a later pulse length.
+         Builds  : constant Build_List :=
+           ((Open => False, Pulse => 0),
+            (Open => True, Pulse => P.Build_Pulse_First_us), (Open => False, Pulse => P.Build_Pulse_First_us),
+            (Open => True, Pulse => P.Build_Pulse_us), (Open => False, Pulse => P.Build_Pulse_us));
+         Found   : Boolean := False;
+
+         function Signed (Value : Integer) return String is
+           (if Value < 0 then " " & Value'Image else Value'Image);
+
+         procedure Compare
+           (From   : Channel.Phase;
+            Build  : Build_State;
+            Slip   : Permille;
+            Change : Integer;
+            Budget : Microseconds;
+            Time   : Microseconds)
+         is
+            Time_After : constant Microseconds :=
+              (if Time > Microseconds'Last - Dt then Microseconds'Last else Time + Dt);
+            S          : constant Channel.State :=
+              After (From, Time, Budget, Change, Slip, Open => Build.Open, Pulse => Build.Pulse);
+            Want       : constant Channel.Phase := Next_Phase (From, Slip, Change, Time_After, Budget);
+            Want_Time  : constant Microseconds := (if Want = From then Time_After else 0);
+         begin
+            if (S.Slip /= Slip or else S.Current /= Want or else S.Time_In_Phase /= Want_Time) and then not Found
+            then
+               Found := True;
+               Check (False,
+                      "channel: " & From'Image & " with slip" & Slip'Image & ", speed change" & Signed (Change)
+                      & ", budget" & Budget'Image & ", time" & Time'Image & ", build " & Build.Open'Image
+                      & " and pulse" & Build.Pulse'Image & " gives slip" & S.Slip'Image & ", " & S.Current'Image
+                      & " and time" & S.Time_In_Phase'Image & " against " & Want'Image & " and time"
+                      & Want_Time'Image);
+            end if;
+         end Compare;
+      begin
+         for From in Channel.Phase loop
+            for Build of Builds loop
+               for Slip of Slips loop
+                  for Change of Changes loop
+                     --  A wheel has not gained more speed than it has.
+                     if Change <= Wheel_At (Slip) then
+                        for Budget of Budgets loop
+                           for Periods in 0 .. Limit (From) / Dt loop
+                              Compare (From, Build, Slip, Change, Budget, Periods * Dt);
+                           end loop;
+                           Compare (From, Build, Slip, Change, Budget, Microseconds'Last);
+                        end loop;
+                     end if;
+                  end loop;
+               end loop;
+            end loop;
+         end loop;
+      end Sweep;
+   begin
+      Check (After (Channel.Hold, 0, 0, Slip => T.Slip_Recover).Slip = T.Slip_Recover,
+             "channel: a set wheel speed reads its slip");
+      Check (After (Channel.Hold, 0, 0, Rising).Accel = T.Reaccel_Threshold,
+             "channel: a set speed change reads the re-acceleration threshold");
+      Check (After (Channel.Build, 0, 0, Falling).Accel = -T.Decel_Threshold,
+             "channel: a set speed change reads the deceleration threshold");
+      Check (After (Channel.Passive, 0, 0).Current = Channel.Hold,
+             "channel: a passive channel enters hold for slip on a spent budget");
+      Check (After (Channel.Hold, 0, 0, Rising, T.Slip_Recover).Current = Channel.Build,
+             "channel: a hold builds at the recover threshold while its wheel re-accelerates");
+      Check (After (Channel.Hold, 0, 0, Slip => T.Slip_Recover + 1).Current = Channel.Hold,
+             "channel: a hold lasts above the recover threshold");
+      Check (After (Channel.Hold, P.Hold_Max_us - 2 * Dt, 0).Current = Channel.Hold,
+             "channel: a hold lasts to its limit on a spent budget");
+      Check (After (Channel.Hold, P.Hold_Max_us - Dt, 0).Current = Channel.Build,
+             "channel: a hold at its limit builds on a spent budget");
+      Check (After (Channel.Hold, P.Hold_Max_us - Dt, Dt).Current = Channel.Release,
+             "channel: a hold at its limit releases with one release step left");
+      Check (After (Channel.Hold, P.Hold_Max_us, 0, Rising).Current = Channel.Hold,
+             "channel: a hold lasts past its limit while its wheel re-accelerates");
+      Check (After (Channel.Hold, P.Hold_Max_us, Dt, Rising).Current = Channel.Hold,
+             "channel: a hold with a release step left lasts past its limit while its wheel re-accelerates");
+      Check (After (Channel.Hold, P.Hold_Max_us, 0, Rising, Mid_Slip).Current = Channel.Hold,
+             "channel: a hold between its slip thresholds lasts past its limit while its wheel re-accelerates");
+      Check (After (Channel.Hold, 0, 0, Window => P.Release_Window_us - 2 * Dt).Release_Budget = 0,
+             "channel: a hold on a spent budget has none of it one step before its window ends");
+      Check (After (Channel.Hold, 0, 0, Window => P.Release_Window_us - Dt).Release_Budget = P.Release_Budget_us,
+             "channel: a hold on a spent budget has its budget again when its window ends");
+      Check (After (Channel.Hold, 0, 0, Window => P.Release_Window_us - Dt).Window_Elapsed = 0,
+             "channel: a hold's release window starts again when its budget is refilled");
+      Check (After (Channel.Hold, 0, 0, Window => P.Release_Window_us).Release_Budget = P.Release_Budget_us,
+             "channel: a hold on a spent budget has its budget again past its window's end");
+      Check (After (Channel.Release, 0, 0).Current = Channel.Hold,
+             "channel: a release on a spent budget ends in hold");
+      Check (After (Channel.Build, P.Build_Max_us - 2 * Dt, 0).Current = Channel.Build,
+             "channel: a build on a spent budget lasts to its limit through slip");
+      Check (After (Channel.Build, 0, 0).Command.Inlet_Closed,
+             "channel: a build on a spent budget closes its inlet after a pulse");
+      Check (After (Channel.Build, 0, Dt).Current = Channel.Hold,
+             "channel: a build ends for slip with one release step left");
+      Check (After (Channel.Build, 0, 0, Falling).Current = Channel.Hold,
+             "channel: a build on a spent budget ends when its wheel decelerates");
+      Check (After (Channel.Build, P.Build_Max_us - Dt, 0).Current = Channel.Passive,
+             "channel: a build on a spent budget goes passive at its limit");
+      Sweep;
+   end Channel_Check;
+
    --  Center of gravity height in load scenarios, m.
    Raised_CG : constant Float := 0.65;
 
@@ -461,6 +690,7 @@ begin
    Released_Check;
    Load_Check;
    Sensor_Check;
+   Channel_Check;
    Surface_Pair ("dry", (others => Plant.Dry_Asphalt), 1.15, 0.3);
    Surface_Pair ("wet", (others => Plant.Wet_Asphalt), 1.15, 0.3);
    Surface_Pair ("snow", (others => Plant.Snow), 1.30, 0.6);
