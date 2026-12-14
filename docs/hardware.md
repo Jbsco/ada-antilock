@@ -1,32 +1,33 @@
 # Hardware
 
 What the controller needs around it: wheel sensors and encoder wheels, a hydraulic unit
-whose coils the board can reach, the drivers between the board's pins and the coils, the
-pressure and pedal inputs, the map switch, the supply, and the lines. The figures that
-come from a vendor document are cited at the end.
+whose coils the board can reach, and drivers between the board's pins and those coils. It
+also needs pressure and pedal inputs, the map switch, supply and lines. Figures that come
+from a vendor document are cited at the end.
 
 ## Wheel speed sensing
 
 - **Encoder wheel.** A ferromagnetic ring, one per wheel, with the tooth geometry the
-  sensor's datasheet asks for. The Bosch DF11 sensors take about 48 teeth, tooth height
-  3 mm, tooth to gap 50 %, at a gap of 0.8 ± 0.1 mm [1]. The ZF GS1005 series lists as
-  guideline minimums a tooth height of 5 mm, a tooth width of 2.5 mm, 10 mm between
-  teeth and a 6.35 mm thick target of low carbon cold rolled steel, at a 1.5 mm air gap,
-  with smaller dimensions possible after testing [14]. At that 12.5 mm pitch 48 teeth
-  need a diameter of about 190 mm. The tooth count is a parameter (`teeth`), one for all
-  four wheels, so any count in 12 to 200 works once the rings are made, and the smallest
-  mount sets it. A
-  48-tooth ring on a 2.5 m tire gives 19 edges per metre: about 110 edges per second at
-  20 km/h and 320 at 60 km/h, so a 5 ms loop sees a new edge every one or two steps at
-  the low end. Below walking pace anti-lock has nothing to control, which is why the speed
-  floor exists.
-- **Ring placement.** On a live rear axle, a ring pressed on each shaft inboard of the
-  bearing retainer with a sensor boss welded to the housing end, the pattern of the
-  per-wheel rear sensing of later pickups, or a ring bolted behind the rotor hat with the
-  sensor on the backing plate. On a free-running front hub the ring goes on the hub
-  behind the rotor with a bracket off the spindle; the hub turns with the wheel whether
-  or not the hub is locked. A three-channel unit (`rear_axle_combined`) takes one ring on
-  the pinion flange or the driveshaft instead.
+  sensor's datasheet asks for.
+  - Bosch DF11 sensors take about 48 teeth, tooth height 3 mm, tooth to gap 50 %, at a gap
+    of 0.8 ± 0.1 mm [1].
+  - ZF's GS1005 series lists guideline minimums: tooth height 5 mm, tooth width 2.5 mm, 10
+    mm between teeth and a 6.35 mm thick target of low carbon cold rolled steel, at a 1.5
+    mm air gap. Smaller dimensions are possible after testing [14]. At that 12.5 mm pitch
+    48 teeth need a diameter of about 190 mm.
+  - Tooth count is a parameter (`teeth`), one for all four wheels, so any count in 12 to
+    200 works once the rings are made, and the smallest mount sets it.
+  - 48 teeth on a 2.5 m tire give 19 edges per metre: about 110 edges per second at 20
+    km/h and 320 at 60 km/h. A 5 ms loop then sees a new edge every one or two steps at
+    the low end. Below walking pace the anti-lock cycle has nothing to control, which is
+    why the speed floor exists.
+- **Ring placement.** A live rear axle takes a ring pressed on each shaft inboard of the
+  bearing retainer, with a sensor boss welded to the housing end, as later pickups sense
+  each rear wheel. It can also take a ring bolted behind the rotor hat, with the sensor on
+  the backing plate. A free-running front hub takes its ring on the hub behind the rotor,
+  with a bracket off the spindle. That hub turns with the wheel whether or not the hub is
+  locked. A three-channel unit (`rear_axle_combined`) takes one ring on the pinion flange
+  or driveshaft instead.
 - **Sensors.** The core reads a period and an age per wheel, so any sensor whose edges a
   timer can capture serves. Two families fit:
   - Three-wire Hall gear-tooth sensors with a logic-level output. The ZF GS100502 is in
@@ -50,35 +51,39 @@ decides a donor is whether the board can reach its coils:
 
 - **Coils in the removable module.** From Bosch 5.3 onward and in the ATE MK20, MK25 and
   MK60 family, the solenoid coils sit in the electronic module and slide over the valve
-  domes, so the module comes off without opening the hydraulic circuit [5] [6]. Driving
+  domes. So the module comes off without opening the hydraulic circuit [5] [6]. Driving
   such a block yourself means stripping the module's circuit board and keeping the coil
   carrier, with the coil pins wired out. The MK60 of a four-cylinder E90 is a cheap
   practice donor: internal pressure sensor, standard Hall sensors, parts reported at $35
-  to $40 shipped [7]. The MK60 block holds 12 solenoid valves: 4 inlet (normally open),
-  4 outlet (normally closed), 2 changeover (normally open) and 2 intake (normally closed),
-  with 2 accumulators and the return pump. In anti-lock regulation the pump returns fluid
-  to the master cylinder circuits. In traction and stability intervention it builds the
-  brake pressure, drawing through the central valves of a DSC master cylinder [13]. The
-  core drives the eight per-wheel valves and leaves the other four de-energized. A
-  conventional master cylinder has no central valves, so the build rate through one is a
-  bench measurement before the pump-sourced form of roadmap Phase 7.
+  to $40 shipped [7].
+  - MK60 valves: 12 solenoid valves in the block, 4 inlet (normally open), 4 outlet
+    (normally closed), 2 changeover (normally open) and 2 intake (normally closed), with 2
+    accumulators and the return pump [13]. The core drives the eight per-wheel valves
+    and leaves the other four de-energized.
+  - MK60 pump: in anti-lock regulation it returns fluid to the master cylinder circuits.
+    In traction and stability intervention it builds the brake pressure, drawing through
+    the central valves of a DSC master cylinder [13]. A conventional master cylinder has
+    no central valves, so the build rate through one is a bench measurement before the
+    pump-sourced form of roadmap Phase 7.
 - **Coils in the block.** Late-80s to mid-90s units with a remote control unit keep the
-  coils in the block and bring them to a connector: the Bosch 2E of Saab, BMW, Mercedes
-  and Porsche of the era, the Teves Mk IV of Ford and others, and the Japanese actuators
-  of the same years. Saab's 2E procedure reads a coil at 0.7 to 1.7 Ω across the
-  connector pins [8]; a Mk IV owner expected 6 to 8 Ω on a six-valve block [9]; trade
-  references give 4 to 15 Ω [10] [11]. The 2E has one three-position valve per channel,
-  driven by current level (zero builds, half holds, full releases) [12], which the core's
-  two-valve model does not cover (D2).
-- **The pump.** Released fluid lands in the accumulators, 5 cm³ each on the Bosch M5
-  [2], and the pump returns it; a release without the pump fills them and the pedal sinks
-  (D11). Pump currents run to tens of amps: the M5 draws 230 W for its pump and 170 W for
-  its valves at 12 V [2], so the unit's feed is a 35 A class circuit with its own fuse.
+  coils in the block and bring them to a connector. Examples are the Bosch 2E of Saab,
+  BMW, Mercedes and Porsche of the era, the Teves Mk IV of Ford and others, and Japanese
+  actuators of the same years.
+  - Coil resistance: Saab's 2E procedure reads a coil at 0.7 to 1.7 Ω across the connector
+    pins [8]. A Mk IV owner expected 6 to 8 Ω on a six-valve block [9]. Trade references
+    give 4 to 15 Ω [10] [11].
+  - Bosch's 2E has one three-position valve per channel, driven by current level (zero
+    builds, half keeps pressure, full releases) [12]. The core's two-valve model does not
+    cover it (D2).
+- **Pump.** Released fluid lands in the accumulators, 5 cm³ each on the Bosch M5 [2], and
+  the pump returns it; a release without the pump fills them and the pedal sinks (D11).
+  Pump currents run to tens of amps: the M5 draws 230 W for its pump and 170 W for its
+  valves at 12 V [2], so the unit's feed is a 35 A class circuit with its own fuse.
 - **Fittings.** The Bosch units take M12 x 1 at the master cylinder inlets and M10 x 1 at
-  the caliper outlets, DIN bubble flares, on rigid steel lines of 3.2 mm bore or more,
-  with no clamp within 20 cm of the unit because it vibrates [1]. DOT 4 or DOT 5.1 fluid
-  [2]. Calipers as stiff as possible, and seals inspected more often under ABS cycling
-  [1].
+  the caliper outlets, with DIN bubble flares. Lines are rigid steel of 3.2 mm bore or
+  more, with no clamp within 20 cm of the unit because it vibrates [1]. DOT 4 or DOT 5.1
+  fluid [2]. Calipers as stiff as possible, and seals inspected more often under ABS
+  cycling [1].
 
 ## Drivers and the relay
 
@@ -89,7 +94,7 @@ decides a donor is whether the board can reach its coils:
 - **Pump driver.** A relay or a high-side MOSFET with a soft start, with the motor current
   monitored.
 - **Valve relay.** One relay feeds every coil. The board drives it, and a supervisor (a
-  second flight controller, roadmap Phase 2) holds it only while the controller's
+  second flight controller, roadmap Phase 2) keeps it on only while the controller's
   heartbeat and plausibility checks pass. With the relay open, every valve rests in its
   de-energized position and the pedal reaches the calipers whatever the software does.
 
