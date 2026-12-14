@@ -4,15 +4,20 @@
 [![Scenario Checks](https://github.com/Jbsco/ada-antilock/actions/workflows/test.yml/badge.svg)](https://github.com/Jbsco/ada-antilock/actions/workflows/test.yml)
 [![Style](https://github.com/Jbsco/ada-antilock/actions/workflows/style.yml/badge.svg)](https://github.com/Jbsco/ada-antilock/actions/workflows/style.yml)
 
-An anti-lock brake controller in SPARK and Ada, built as a library: a vehicle configures
-it from a vehicle file and runs it on an STM32F4 flight controller board, driving the
-valves and the pump of a hydraulic unit with two on/off valves per wheel. The core is
-proved: no outlet opens on a wheel that is not slipping past its threshold, no release
-pulse outlasts its bound or its budget, nothing is energized without the pedal, below the
-speed floor, with the map off, outside the supply range, with a sensor down or after a
-fault, and the pump runs whenever an outlet is open. The de-energized unit is the plain
-hydraulic path from the pedal to the calipers, and the controller only ever modulates
-below the pedal's pressure.
+An anti-lock brake controller in SPARK and Ada, built as a library. A vehicle configures
+it from a vehicle file and runs it on an STM32F4 flight controller board. It drives the
+valves and pump of a hydraulic unit with two on/off valves per wheel.
+
+The core is proved:
+
+- no outlet opens on a wheel that is not slipping past its threshold
+- no release pulse outlasts its bound or its budget
+- nothing is energized without the pedal, below the speed floor, with the map off, outside
+  the supply range, with a sensor down or after a fault
+- pump runs whenever an outlet is open
+
+The de-energized unit is the plain hydraulic path from the pedal to the calipers, and the
+controller only ever modulates below the pedal's pressure.
 
 The repository follows the conventions of [adaflight](https://github.com/Jbsco/adaflight):
 Alire crates, a proved core beside a host test crate, one-line gates, and a design ledger.
@@ -61,11 +66,11 @@ The state of `main`:
 
 - Core proves at level 2: every check proved, no `pragma Assume`, no justified suppression
   (`gnatprove` 16.1.0).
-- Scenario gate holds on the plant model: braking from 80 km/h with the map on against the map
-  off, on dry asphalt 29.9 m against 33.8 m locked, wet asphalt 36.5 m against 42.1 m, snow
-  140.2 m against 192.6 m, a split surface 32.8 m against 37.5 m, with no wheel locked longer
-  than 0.3 s on those four and 0.49 s on snow; on ice neither run stops within the 20 s window
-  and no wheel locks with the map on.
+- Scenario gate passes on the plant model, braking from 80 km/h with the map on against
+  the map off. Dry asphalt takes 29.9 m against 33.8 m locked, wet asphalt 36.5 m against
+  42.1 m, snow 140.2 m against 192.6 m and a split surface 32.8 m against 37.5 m. The
+  longest wheel lock with the map on is 0.49 s on snow and under 0.3 s on the other three.
+  On ice neither run stops within the 20 s window, and no wheel locks with the map on.
 - Load scenarios on the plant model, with pitch transfer: dry asphalt 31.5 m with the map
   on against 31.0 m with it off, and wet asphalt 35.4 m against 48.4 m. A crest gives 37.5
   m against 36.3 m, and washboard 36.5 m against 31.3 m. Caliper pressure is back 0.56 s
@@ -79,12 +84,12 @@ The state of `main`:
 
 | Path | Contents |
 |---|---|
-| `core/` | SPARK library crate `antilock_core`: the proved, hardware-independent core |
-| `tests/` | Host crate `antilock_tests`: the plant model and the scenario checker |
-| `tools/` | The vehicle generator, the markdown rendering check, the changed-units selection |
-| `params/` | The example vehicle file |
-| `docs/` | The safety case, the hardware notes, the parameter reference, the board notes |
-| `style.do`, `test.do`, `prove.do`, `verify.do`, `flash.do` | The gates and the flash recipe, runnable with `bash` or `redo` |
+| `core/` | SPARK library crate `antilock_core`: proved, hardware-independent core |
+| `tests/` | Host crate `antilock_tests`: plant model and scenario checker |
+| `tools/` | Vehicle generator, markdown rendering check, changed-units selection |
+| `params/` | Example vehicle file |
+| `docs/` | Safety case, hardware notes, parameter reference, board notes |
+| `style.do`, `test.do`, `prove.do`, `verify.do`, `flash.do` | Gates and flash recipe, runnable with `bash` or `redo` |
 | `DESIGN.md` | Numbered design decisions with their reasons |
 | `ROADMAP.md` | Phases and open questions |
 
@@ -105,7 +110,7 @@ its name, its tire, its unit and its tuning live in that file.
 
 ## Development
 
-[Alire](https://alire.ada.dev) provides the compiler and the prover; PyYAML provides the
+[Alire](https://alire.ada.dev) provides the compiler and prover; PyYAML provides the
 generator's parser.
 
     cd core && alr build                      # build the core
@@ -114,16 +119,16 @@ generator's parser.
     bash verify.do                            # every gate, cheapest first
     bash flash.do                             # flash the board named in .env over DFU
 
-A change is finished when `verify.do` is green. The scenario traces land in `tests/out`
-as CSV, one per run, with the vehicle and wheel speeds, the reference, the pressures,
-the phases, the slip, the wheel accelerations and the wheel loads per controller step.
+A change is finished when `verify.do` is green. Scenario traces land in `tests/out` as
+CSV, one per run, with vehicle and wheel speeds, reference, pressures, phases, slip, wheel
+accelerations and wheel loads per controller step.
 
 ## Safety model
 
-`docs/safety-case.md` lists the claims the core proves, the assumptions the board and the
-installation have to meet, and the hazards with their mitigations. `docs/hardware.md`
-describes the sensors, the hydraulic units the board can drive, the coil drivers, the
-valve relay and the supervisor.
+`docs/safety-case.md` lists the claims the core proves, the assumptions the board and
+installation have to meet, and hazards with their mitigations. `docs/hardware.md`
+describes sensors, the hydraulic units the board can drive, coil drivers, the valve relay
+and the supervisor.
 
 The non-goals of `DESIGN.md` D2 are enforced: no stability control, no engine torque
 requests, no proportional or three-position valves, no brake by wire, no vehicle and no
@@ -138,11 +143,10 @@ D2 is amended.
   suppression. `prove.do` prints both counts on every run.
 - Every push and pull request proves the whole core, runs the scenarios and the style
   gate. `tools/changed-units.py` selects the units a change touched for a local run.
-- The scenario gate holds the stopping distance ratio, the longest wheel lock, the valve
-  behaviour below the speed floor and with the map off, and the fault state against
-  limits, with the example vehicle. Load scenarios add limits on wheel spin-up and
-  pressure recovery after a crest. The limits are a regression gate for the cycle, not a
-  prediction for a vehicle (`DESIGN.md` D13).
+- Scenario gate limits, with the example vehicle: stopping distance ratio, longest wheel
+  lock, valve behaviour below the speed floor and with the map off, and fault state. Load
+  scenarios add limits on wheel spin-up and pressure recovery after a crest. These limits
+  are a regression gate for the cycle, not a prediction for a vehicle (`DESIGN.md` D13).
 - `style.do` fails on a compile warning, on markdown the local viewer would not render, on
   a local path, on a downstream vehicle's name anywhere, and on a sibling project's name
   outside this file and the design ledger.
