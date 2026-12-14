@@ -27,6 +27,7 @@ Every claim is a postcondition in `core/src`, proved by GNATprove at level 2 wit
 | A channel stores the acceleration and slip of its new wheel speed | `Antilock.Channel.Step`, `S.Accel = Wheel.Acceleration_Of (...)` and `S.Slip = Wheel.Slip_Of (...)` | Both are computed first in every step, from stored speed, new speed and reference |
 | Release starts only on a wheel slipping past the map's release threshold | `Antilock.Channel.Step`, slip clause | Release is entered only from hold, under the slip condition, on slip computed in that same step |
 | Pump is requested whenever an outlet is open | `Antilock.Channel.Step`, `(if S.Current = Release then S.Pump_Request)` | Its request is the release phase or the run-on timer |
+| Pump request after a release lasts until its run-on time has counted down to zero, and no longer | `Antilock.Channel.Step`, `S.Pump_Run_On = (...)` and `S.Pump_Request = (...)`, both equalities | Run-on time is set at each step of a release and lowered by one loop period at each later step, down to zero. The request is the release phase or a run-on time above zero. After a release's last step it lasts `Pump_Run_On_us` less one loop period, rounded up to a whole loop period, and for a run-on time of one loop period or less it ends with that release. This duration follows by a count of steps (D11) |
 | A fault latches, drops the relay and lights the lamp | `Antilock.Controller.Step`, fault clauses | Fault field is written only while it is `None`, and relay and lamp are computed from it |
 | Without the relay nothing is energized and the pump is off | `Antilock.Controller.Step`, `(if not O.Valve_Relay then All_Passive (O) and then not O.Pump)` | Every valve output and the pump are gated by the relay |
 | No intervention without the pedal, below the speed floor, with the map off, outside the supply range, or with a sensor down | `Antilock.Controller.Step`, enable clause | Enable condition contains all five terms, and a channel stepped without it is passive |
@@ -90,7 +91,10 @@ to provide:
   entries, over slip, speed change, budget and window time values at their thresholds and
   range ends, enabled and disabled (D19).
 - Pulses of a build have no clause. Scenario runs exercise them.
+- How long a pump request lasts after a release is not proved. Each step's run-on time and
+  request are proved, and that duration follows by a count of steps (D11). The scenario
+  checker's sweep compares each step's run-on time and request with D11's rule, from four
+  start run-on times and from a full one in release.
 - D12's bound of twice the budget over a sliding window is not proved. Each step's window
   count, refill and draw are proved, as is `Init`'s full budget, and that bound follows by
   a count of steps.
-- Pump run-on time has no clause and no check.
