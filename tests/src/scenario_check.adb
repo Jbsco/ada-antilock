@@ -9,6 +9,7 @@ with Antilock.Units; use Antilock.Units;
 with Antilock.Channel;
 with Antilock.Controller; use Antilock.Controller;
 with Antilock.Parameters;
+with Antilock.Reference;
 with Antilock.Vehicle;
 with Plant;
 
@@ -902,6 +903,47 @@ procedure Scenario_Check is
       Sweep;
    end Channel_Check;
 
+   --  Checks one update of the reference at named inputs of wheel speed,
+   --  previous value and measured acceleration.
+   procedure Reference_Check is
+      package Reference renames Antilock.Reference;
+
+      Braking   : constant Acceleration := -20_000;
+      Under_Cap : constant Acceleration := -(P.Max_Vehicle_Decel / 2);
+      Drop      : constant Speed := Reference.Max_Drop (Braking, P);
+   begin
+      Check (Reference.Update (10_000, 12_000, Braking, P) = 12_000,
+             "reference: a faster wheel sets it");
+      Check (Reference.Update (10_000, 0, Braking, P) = 10_000 - Drop,
+             "reference: it falls by its largest drop with every wheel below it");
+      Check (Drop > 1 and then Reference.Update (Drop - 1, 0, Braking, P) = 0,
+             "reference: its ramp stops at zero");
+      Check (Reference.Update (10_000, 10_000 - Drop + 1, Braking, P) = 10_000 - Drop + 1,
+             "reference: a wheel above its ramp sets it");
+      Check (Reference.Max_Drop (0, P) > 0
+             and then Reference.Update (10_000, 0, 0, P) = 10_000 - Reference.Max_Drop (0, P),
+             "reference: it falls by its margin with no measured deceleration");
+      Check (Reference.Update (10_000, 0, 5_000, P) = 10_000 - Reference.Max_Drop (0, P),
+             "reference: it falls by its margin while the vehicle speeds up");
+      Check (Reference.Update (Drop - 1, 1, Braking, P) = 1,
+             "reference: a wheel above a ramp that stopped at zero sets it");
+      Check (Reference.Update (P.Speed_Floor + 1, 0, Braking, P) = P.Speed_Floor + 1 - Drop,
+             "reference: it falls past the speed floor");
+      Check (Reference.Update (10_000, 0, Under_Cap, P) = 10_000 - Reference.Max_Drop (Under_Cap, P),
+             "reference: it falls by its drop under the deceleration cap");
+      Check (Reference.Update (10_000, 0, Acceleration'Last, P) = 10_000 - Reference.Max_Drop (0, P),
+             "reference: it falls by its margin at the largest forward reading");
+      Check (Reference.Update (Speed'Last, 0, Braking, P) = Speed'Last - Drop,
+             "reference: it falls by its largest drop from the largest speed");
+      Check (Reference.Max_Drop (Under_Cap, P)
+             = Speed ((Integer (-Under_Cap) + Integer (P.Decel_Margin)) * Integer (P.Loop_Period_us) / 1_000_000),
+             "reference: its drop under the cap is the measured deceleration plus its margin");
+      Check (Drop
+             = Speed ((Integer (P.Max_Vehicle_Decel) + Integer (P.Decel_Margin))
+                      * Integer (P.Loop_Period_us) / 1_000_000),
+             "reference: its drop at the cap is the cap plus its margin");
+   end Reference_Check;
+
    --  Center of gravity height in load scenarios, m.
    Raised_CG : constant Float := 0.65;
 
@@ -911,6 +953,7 @@ begin
    Load_Check;
    Sensor_Check;
    Channel_Check;
+   Reference_Check;
    Surface_Pair ("dry", (others => Plant.Dry_Asphalt), 1.15, 0.3);
    Surface_Pair ("wet", (others => Plant.Wet_Asphalt), 1.15, 0.3);
    Surface_Pair ("snow", (others => Plant.Snow), 1.30, 0.6);
