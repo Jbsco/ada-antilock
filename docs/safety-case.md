@@ -34,6 +34,7 @@ Every claim is a postcondition in `core/src`, proved by GNATprove at level 2 wit
 | Pump runs whenever an outlet is open | `Antilock.Controller.Step`, `(for all W => (if O.Valves (W).Outlet_Open then O.Pump))` | An open outlet implies the relay, an enabled release phase, and that channel's pump request |
 | An open outlet belongs to a channel in its release phase within the pulse bound | `Antilock.Controller.Step`, last clause | Every output is the command of its source channel, and that channel's own contract bounds the phase |
 | Every arithmetic result is in range, with each saturation at a type's upper bound stated as a case of its postcondition | `Antilock.Wheel`, `Antilock.Reference.Max_Drop`, `Antilock.Units.Saturating_Add` | Silver proof of the core, with exact value and saturated case both in the contract (D5) |
+| A reference update returns the fastest wheel's speed, unless its previous value less its largest drop is higher | `Antilock.Reference.Update`, postcondition, an equality in wide arithmetic | Body subtracts at most its previous value, then takes the fastest wheel's speed where that is higher. No wheel speed is below zero, so neither is the result |
 
 ## Assumptions
 
