@@ -39,7 +39,7 @@ motor, LED, camera, beeper and UART pads cover them.
 | Map switch | PC2 | VBAT | ADC1_IN12 | A twelve-position switch on a resistor ladder; the pad's divider sets the ladder's top |
 | Pedal switch | PC5 | USB detect | GPIO | Opto or divider from the brake light circuit |
 | Accelerometer | PA4, PA5, PA6, PA7, PC4 | On board | SPI1, EXTI | The MPU-6000's longitudinal axis |
-| Telemetry | PA9, PA10 | TX1, RX1 | USART1 | Dash link, or a CAN transceiver in Phase 5 |
+| Telemetry | PA9, PA10 | TX1, RX1 | USART1 | Dash link. No CAN function on these pins, see the open points |
 | Logging | PB3 or PB12 | On board | SPI3 or SPI2 | Flash or SD card by revision |
 | Status LED | PB5 | On board | GPIO | Warning lamp mirror |
 | Debug | PA13, PA14 | SWD pads | SWD | Kept for the debugger; PA14 doubles as PINIO on the board |
@@ -63,3 +63,11 @@ board enumerates as a DFU device and `flash.do` writes the image:
   target crate reads the board alignment from the vehicle file or a board constant.
 - The current sensor pad has a shunt amplifier on some revisions; a pressure sensor
   on it needs the amplifier bypassed.
+- CAN for Phase 5 has no pin pair that this plan leaves free on every revision. ST's pin
+  data for the STM32F405RGT6 gives CAN1_RX on PA11 or PB8 and CAN1_TX on PA12 or PB9. It
+  gives CAN2_RX on PB5 or PB12 and CAN2_TX on PB6 or PB13. PA11 and PA12 are the USB data
+  pins, PB8 and PB9 drive the front left coils here, and PB5 is the status LED.
+- PB12 and PB13 are the SD card's chip select and SPI2 clock on a revision that has one.
+  Where logging is on PB3, this plan leaves them unused, and whether they reach a pad is
+  open. Phase 5 takes those pins there, frees a CAN1 pair, or bridges its frames from
+  USART1.
