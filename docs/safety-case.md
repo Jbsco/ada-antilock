@@ -57,7 +57,7 @@ have to provide:
 | Software stops running with coils energized | The heartbeat supervisor drops the relay; the de-energized unit is the plain path | Roadmap Phase 2, outside the core |
 | A coil driver fails on | The relay opens the common supply; a stuck outlet then closes | Hardware, outside the core |
 | An outlet valve sticks open mechanically | None in software: the unit's own health, bench-tested before installation | Roadmap Phase 2 |
-| The accelerometer reads too low while the vehicle decelerates hard | The reference ramp slows, slip reads high, and the budget bounds the release; a plausibility check against the wheels is open | Open, roadmap Phase 2 |
+| The accelerometer reads too low while the vehicle decelerates hard | The reference ramp slows and slip reads high. The budget bounds outlet-open time alone: each channel stays in hold between pulses, and pressure stays low until the reference comes down at the ramp's margin (D17). A plausibility check against the wheels is open | Open, roadmap Phase 2 |
 | The pedal switch fails on | No release without pressure past the threshold as well | Proved (the pedal clause) |
 | The pressure sensor fails high | A pressure without the switch latches `Pedal_Mismatch` after the grace period | Proved |
 | The pump does not run while releasing | The pump clause; a pump failure is a bench and monitoring matter | Proved for the command; the motor is outside the core |
