@@ -453,9 +453,9 @@ procedure Scenario_Check is
       Check (Plant.Longitudinal_Accel (V) = 0, "sensor: accelerometer with no gain reads zero");
    end Sensor_Check;
 
-   --  Checks one step of an enabled channel from a set state: each way out
-   --  of a hold and a build, a spent budget in passive and in release, and
-   --  then a sweep of each phase over threshold values.
+   --  Checks one step of a channel from a set state: each way out of a hold
+   --  and a build, and a spent budget in passive, in release and on a
+   --  disabled channel. A sweep then steps each phase over threshold values.
    procedure Channel_Check is
       package Channel renames Antilock.Channel;
       use type Channel.Phase;
@@ -481,15 +481,17 @@ procedure Scenario_Check is
       --  and then reads Slip. Window is the time since its budget was refilled.
       --  Open and Pulse are its build state. Its valve command and pump request
       --  are those of its phase, and a release starts with its pump run-on set.
+      --  Enabled is the step's enable input.
       function After
-        (From   : Channel.Phase;
-         Time   : Microseconds;
-         Budget : Microseconds;
-         Change : Integer := 0;
-         Slip   : Permille := High_Slip;
-         Window : Microseconds := 0;
-         Open   : Boolean := True;
-         Pulse  : Microseconds := Dt) return Channel.State
+        (From    : Channel.Phase;
+         Time    : Microseconds;
+         Budget  : Microseconds;
+         Change  : Integer := 0;
+         Slip    : Permille := High_Slip;
+         Window  : Microseconds := 0;
+         Open    : Boolean := True;
+         Pulse   : Microseconds := Dt;
+         Enabled : Boolean := True) return Channel.State
       is
          Wheel : constant Integer := Wheel_At (Slip);
          S     : Channel.State :=
@@ -499,7 +501,7 @@ procedure Scenario_Check is
             Pump_Request => From = Channel.Release, others => <>);
       begin
          S.Command := Channel.Command_Of (S);
-         Channel.Step (S, Speed (Wheel), (Enabled => True, Reference => Reference, Thresholds => T), P);
+         Channel.Step (S, Speed (Wheel), (Enabled => Enabled, Reference => Reference, Thresholds => T), P);
          return S;
       end After;
 
@@ -539,13 +541,20 @@ procedure Scenario_Check is
          end case;
       end Next_Phase;
 
-      --  Steps a channel from each phase and build state over values of slip,
-      --  speed change and budget: each threshold with a value on each side,
-      --  and both ends of each range. Starts from each loop period up to a
-      --  limit per phase, and from the longest time. Reports the first step
-      --  whose slip differs from the value set, whose phase differs from
-      --  Next_Phase, or whose phase timer differs from the time that phase
-      --  gives.
+      --  Steps a channel, enabled and disabled, from each phase and build state
+      --  over values of slip, speed change and budget: each threshold with a
+      --  value on each side, and both ends of each range. Starts from each
+      --  loop period up to a limit per phase, and from the longest time.
+      --  Reports the first step whose slip differs from the value set, whose
+      --  phase differs from Next_Phase or from passive for a disabled channel,
+      --  or whose phase timer differs from the time that phase gives.
+      --
+      --  Each step is taken at a release window's start, at its last step
+      --  with one step on each side, and at the longest window time. Within a
+      --  window it reports a budget that is not its start value, less one loop
+      --  period after a release step, and a window time that has not counted
+      --  one loop period. At a window's end it reports a budget that is not
+      --  full and a window time that is not zero.
       procedure Sweep is
          type Slip_List is array (Positive range <>) of Permille;
          type Change_List is array (Positive range <>) of Integer;
@@ -576,6 +585,8 @@ procedure Scenario_Check is
            (-Fastest, Falling - 1, Falling, Falling + 1, 0, Rising - 1, Rising, Rising + 1, Fastest);
          Budgets : constant Time_List :=
            (0, Dt - 1, Dt, 2 * Dt, P.Release_Budget_us / 2, P.Release_Budget_us);
+         Windows : constant Time_List :=
+           (0, P.Release_Window_us - 2 * Dt, P.Release_Window_us - Dt, P.Release_Window_us, Microseconds'Last);
          Limit   : constant array (Channel.Phase) of Microseconds :=
            (Channel.Passive => 2 * Dt, Channel.Hold => P.Hold_Max_us,
             Channel.Release => 2 * Dt, Channel.Build => P.Build_Max_us);
@@ -590,45 +601,64 @@ procedure Scenario_Check is
            (if Value < 0 then " " & Value'Image else Value'Image);
 
          procedure Compare
-           (From   : Channel.Phase;
-            Build  : Build_State;
-            Slip   : Permille;
-            Change : Integer;
-            Budget : Microseconds;
-            Time   : Microseconds)
+           (From    : Channel.Phase;
+            Build   : Build_State;
+            Slip    : Permille;
+            Change  : Integer;
+            Budget  : Microseconds;
+            Window  : Microseconds;
+            Time    : Microseconds;
+            Enabled : Boolean)
          is
-            Time_After : constant Microseconds :=
+            Time_After   : constant Microseconds :=
               (if Time > Microseconds'Last - Dt then Microseconds'Last else Time + Dt);
-            S          : constant Channel.State :=
-              After (From, Time, Budget, Change, Slip, Open => Build.Open, Pulse => Build.Pulse);
-            Want       : constant Channel.Phase := Next_Phase (From, Slip, Change, Time_After, Budget);
-            Want_Time  : constant Microseconds := (if Want = From then Time_After else 0);
+            Window_After : constant Microseconds :=
+              (if Window > Microseconds'Last - Dt then Microseconds'Last else Window + Dt);
+            S            : constant Channel.State :=
+              After (From, Time, Budget, Change, Slip, Window, Build.Open, Build.Pulse, Enabled);
+            Want         : constant Channel.Phase :=
+              (if Enabled then Next_Phase (From, Slip, Change, Time_After, Budget) else Channel.Passive);
+            Want_Time    : constant Microseconds := (if Want = From then Time_After else 0);
+            Refill       : constant Boolean := Window_After >= P.Release_Window_us;
+            Spent        : constant Microseconds :=
+              (if Want = Channel.Release then Microseconds'Min (Budget, Dt) else 0);
+            Want_Budget  : constant Microseconds := (if Refill then P.Release_Budget_us else Budget - Spent);
+            Want_Window  : constant Microseconds := (if Refill then 0 else Window_After);
          begin
-            if (S.Slip /= Slip or else S.Current /= Want or else S.Time_In_Phase /= Want_Time) and then not Found
+            if (S.Slip /= Slip or else S.Current /= Want or else S.Time_In_Phase /= Want_Time
+                or else S.Release_Budget /= Want_Budget or else S.Window_Elapsed /= Want_Window)
+              and then not Found
             then
                Found := True;
                Check (False,
-                      "channel: " & From'Image & " with slip" & Slip'Image & ", speed change" & Signed (Change)
-                      & ", budget" & Budget'Image & ", time" & Time'Image & ", build " & Build.Open'Image
-                      & " and pulse" & Build.Pulse'Image & " gives slip" & S.Slip'Image & ", " & S.Current'Image
-                      & " and time" & S.Time_In_Phase'Image & " against " & Want'Image & " and time"
-                      & Want_Time'Image);
+                      "channel: " & From'Image & ", enabled " & Enabled'Image
+                      & ", with slip" & Slip'Image & ", speed change" & Signed (Change)
+                      & ", budget" & Budget'Image & ", window" & Window'Image & ", time" & Time'Image
+                      & ", build " & Build.Open'Image & " and pulse" & Build.Pulse'Image
+                      & " gives slip" & S.Slip'Image & ", " & S.Current'Image
+                      & ", time" & S.Time_In_Phase'Image & ", budget" & S.Release_Budget'Image & " and window"
+                      & S.Window_Elapsed'Image & " against " & Want'Image & ", time" & Want_Time'Image
+                      & ", budget" & Want_Budget'Image & " and window" & Want_Window'Image);
             end if;
          end Compare;
       begin
-         for From in Channel.Phase loop
-            for Build of Builds loop
-               for Slip of Slips loop
-                  for Change of Changes loop
-                     --  A wheel has not gained more speed than it has.
-                     if Change <= Wheel_At (Slip) then
-                        for Budget of Budgets loop
-                           for Periods in 0 .. Limit (From) / Dt loop
-                              Compare (From, Build, Slip, Change, Budget, Periods * Dt);
+         for Enabled in Boolean loop
+            for From in Channel.Phase loop
+               for Build of Builds loop
+                  for Slip of Slips loop
+                     for Change of Changes loop
+                        --  A wheel has not gained more speed than it has.
+                        if Change <= Wheel_At (Slip) then
+                           for Budget of Budgets loop
+                              for Window of Windows loop
+                                 for Periods in 0 .. Limit (From) / Dt loop
+                                    Compare (From, Build, Slip, Change, Budget, Window, Periods * Dt, Enabled);
+                                 end loop;
+                                 Compare (From, Build, Slip, Change, Budget, Window, Microseconds'Last, Enabled);
+                              end loop;
                            end loop;
-                           Compare (From, Build, Slip, Change, Budget, Microseconds'Last);
-                        end loop;
-                     end if;
+                        end if;
+                     end loop;
                   end loop;
                end loop;
             end loop;
@@ -667,6 +697,15 @@ procedure Scenario_Check is
              "channel: a hold's release window starts again when its budget is refilled");
       Check (After (Channel.Hold, 0, 0, Window => P.Release_Window_us).Release_Budget = P.Release_Budget_us,
              "channel: a hold on a spent budget has its budget again past its window's end");
+      Check (After (Channel.Hold, 0, 0).Window_Elapsed = Dt,
+             "channel: a release window counts one loop period at each step");
+      Check (After (Channel.Hold, 0, 3 * Dt, Slip => Mid_Slip).Release_Budget = 3 * Dt,
+             "channel: a hold within its window leaves its budget as it was");
+      Check (After (Channel.Release, 0, 3 * Dt).Release_Budget = 2 * Dt,
+             "channel: a release step within its window draws one loop period from its budget");
+      Check (After (Channel.Release, 0, 3 * Dt, Window => P.Release_Window_us - Dt).Release_Budget
+             = P.Release_Budget_us,
+             "channel: a release step at its window's end has its budget full");
       Check (After (Channel.Release, 0, 0).Current = Channel.Hold,
              "channel: a release on a spent budget ends in hold");
       Check (After (Channel.Build, P.Build_Max_us - 2 * Dt, 0).Current = Channel.Build,
@@ -679,6 +718,13 @@ procedure Scenario_Check is
              "channel: a build on a spent budget ends when its wheel decelerates");
       Check (After (Channel.Build, P.Build_Max_us - Dt, 0).Current = Channel.Passive,
              "channel: a build on a spent budget goes passive at its limit");
+      Check (After (Channel.Build, P.Build_Max_us - Dt, 0).Release_Budget = 0,
+             "channel: a build on a spent budget that goes passive keeps it spent");
+      Check (After (Channel.Hold, 0, 0, Enabled => False).Release_Budget = 0,
+             "channel: a channel disabled on a spent budget keeps it spent");
+      Check (After (Channel.Passive, 0, 0, Window => P.Release_Window_us - Dt, Enabled => False).Release_Budget
+             = P.Release_Budget_us,
+             "channel: a disabled channel has its budget again at its window's end");
       Sweep;
    end Channel_Check;
 
