@@ -1,16 +1,16 @@
 # CLRacing F4S
 
-The first target board: an STM32F405RGT6 flight controller with an MPU-6000 on SPI1, an
-8 MHz crystal, a 16 MB flash or an SD card slot for logging depending on the revision, a
-MAX7456 OSD, four UARTs, a 5 V regulator and a current sensor. The target crate is
-roadmap Phase 1; this page holds the pin plan it will implement.
+The first target board is an STM32F405RGT6 flight controller with an MPU-6000 on SPI1 and
+an 8 MHz crystal. It has a 16 MB flash or an SD card slot for logging depending on the
+revision, a MAX7456 OSD, four UARTs, a 5 V regulator and a current sensor. The target
+crate is roadmap Phase 1, and this page contains the pin plan it will implement.
 
 ## Provenance
 
 The pin map is the Betaflight unified target `CLRA-CLRACINGF4`, the target the F4S
-flashes. It has to be confirmed against a resource dump (`resource` in the Betaflight
-command line) of one of the boards before the first bench run, because the F4S revisions
-differ from the original board in the logging device and may differ in a pad.
+flashes. The F4S revisions differ from the original board in the logging device and may
+differ in a pad. So the map has to be confirmed against a resource dump of one of the
+boards (`resource` in the Betaflight command line) before the first bench run.
 
 ## Pin plan
 
@@ -44,25 +44,25 @@ motor, LED, camera, beeper and UART pads cover them.
 | Status LED | PB5 | On board | GPIO | Warning lamp mirror |
 | Debug | PA13, PA14 | SWD pads | SWD | Kept for the debugger; PA14 doubles as PINIO on the board |
 
-Supply monitoring reads the board's own supply through the VBAT divider when the map
-ladder moves to another pad; the plan above spends the VBAT pad on the ladder and reads
-the supply from the 5 V rail's divider instead, which the target crate settles.
+The plan above spends the VBAT pad on the map ladder and reads the supply from the 5 V
+rail's divider instead, which the target crate settles. Supply monitoring reads the
+board's own supply through the VBAT divider if the map ladder moves to another pad.
 
 ## Flashing
 
-The STM32F405 carries a USB DFU bootloader. With the boot button held at power-up, the
-board enumerates as a DFU device and `flash.do` writes the image:
+The STM32F405 has a USB DFU bootloader. With the boot button held at power-up, the board
+enumerates as a DFU device and `flash.do` writes the image:
 
     dfu-util -a 0 -s 0x08000000:leave -D targets/clracing_f4s/bin/antilock.bin
 
 ## Open points
 
-- The pad count leaves no spare output for a four-channel unit with both a pump and a
-  relay without the camera control and beeper pads; a three-channel unit frees two.
-- The MPU-6000's mounting orientation on the board sets which axis is longitudinal; the
-  target crate reads the board alignment from the vehicle file or a board constant.
-- The current sensor pad has a shunt amplifier on some revisions; a pressure sensor
-  on it needs the amplifier bypassed.
+- Pad count leaves no spare output for a four-channel unit with both a pump and a relay
+  without the camera control and beeper pads. A three-channel unit frees two.
+- MPU-6000 mounting orientation on the board sets which axis is longitudinal. The target
+  crate reads the board alignment from the vehicle file or a board constant.
+- Current sensor pad has a shunt amplifier on some revisions, and a pressure sensor on it
+  needs the amplifier bypassed.
 - CAN for Phase 5 has no pin pair that this plan leaves free on every revision. ST's pin
   data for the STM32F405RGT6 gives CAN1_RX on PA11 or PB8 and CAN1_TX on PA12 or PB9. It
   gives CAN2_RX on PB5 or PB12 and CAN2_TX on PB6 or PB13. PA11 and PA12 are the USB data
