@@ -68,15 +68,18 @@ The state of `main`:
   (`gnatprove` 16.1.0).
 - Scenario gate passes on the plant model, braking from 80 km/h with the map on against
   the map off. Dry asphalt takes 29.9 m against 33.8 m locked, wet asphalt 36.5 m against
-  42.1 m, snow 140.2 m against 192.6 m and a split surface 32.8 m against 37.5 m. The
-  longest wheel lock with the map on is 0.49 s on snow and under 0.3 s on the other three.
+  42.1 m, snow 140.4 m against 192.6 m and a split surface 32.8 m against 37.5 m. The
+  longest wheel lock with the map on is 0.55 s on snow and under 0.3 s on the other three.
   On ice neither run stops within the 20 s window, and no wheel locks with the map on.
 - Load scenarios on the plant model, with pitch transfer: dry asphalt 31.5 m with the map
   on against 31.0 m with it off, and wet asphalt 35.4 m against 48.4 m. A crest gives 37.5
-  m against 36.3 m, and washboard 36.5 m against 31.3 m. Caliper pressure is back 0.56 s
-  after a wheel reloads past the crest. Near its end, the washboard run with the map on
-  has 1.9 s of released brakes below 1.2 m/s, which a low acceleration sample in the plant
-  model starts. `DESIGN.md` D17 has what these runs show.
+  m against 36.3 m, and washboard 34.7 m against 31.3 m. Caliper pressure is back 0.56 s
+  after a wheel reloads past the crest. `DESIGN.md` D17 has what these runs show.
+- Low accelerometer scenarios on the plant model: with a reading at half and at zero,
+  dry asphalt takes 93.0 m and 104.5 m against 33.8 m locked, and no fault latches. No gate
+  run with the map on has every caliper under 100 kPa at full pedal for as long as 0.4 s.
+  `DESIGN.md` D19 has the hold bound behind that figure. `ROADMAP.md` has the open
+  question.
 - No target builds yet. `docs/boards/clracing-f4s.md` contains the pin plan of the first board
   and `flash.do` the DFU recipe; `ROADMAP.md` has the phases.
 
@@ -144,9 +147,15 @@ D2 is amended.
 - Every push and pull request proves the whole core, runs the scenarios and the style
   gate. `tools/changed-units.py` selects the units a change touched for a local run.
 - Scenario gate limits, with the example vehicle: stopping distance ratio, longest wheel
-  lock, valve behaviour below the speed floor and with the map off, and fault state. Load
+  lock, time with every caliper released at full pedal, valve behaviour below the speed
+  floor and with the map off, and fault state. Load
   scenarios add limits on wheel spin-up and pressure recovery after a crest. These limits
   are a regression gate for the cycle, not a prediction for a vehicle (`DESIGN.md` D13).
+- Direct checks in the scenario gate step one channel from a set state, once for each way
+  out of a hold and a build of an enabled channel. They step a disabled channel on a spent
+  budget, within its release window and at its end. A sweep steps it from each phase over
+  slip, speed change, budget and window time values at their thresholds and range ends,
+  enabled and disabled (`DESIGN.md` D19).
 - `style.do` fails on a compile warning, on markdown the local viewer would not render, on
   a local path, on a downstream vehicle's name anywhere, and on a sibling project's name
   outside this file and the design ledger.

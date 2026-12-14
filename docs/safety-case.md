@@ -1,9 +1,10 @@
 # Safety case
 
 The controller sits between pedal and calipers of a hydraulic unit whose de-energized
-state is the plain hydraulic path. Every hazard below ends in the same place: coils off,
-pedal connected. This page lists the claims the core proves, evidence for each, the
-argument that connects them, its assumptions, and hazards the proof does not reach.
+state is the plain hydraulic path. A latched fault ends in that state: coils off, pedal
+connected. This page lists the claims the core proves, evidence for each, the argument
+that connects them, its assumptions, and hazards the proof does not reach. Not every
+hazard below latches a fault.
 
 ## Claims proved in the core
 
@@ -15,7 +16,15 @@ Every claim is a postcondition in `core/src`, proved by GNATprove at level 2 wit
 | A valve command follows its channel's phase, and a passive phase energizes nothing | `Antilock.Channel.Step`, `S.Command = Command_Of (S)` | Command is computed from the phase at the end of every step, by the one expression function the contract names |
 | A disabled channel is passive | `Antilock.Channel.Step`, `(if not C.Enabled then S.Current = Passive)` | A step without `Enabled` enters the passive phase before computing its command |
 | A release pulse is bounded in time | `Antilock.Channel.Step`, `(if S.Current = Release then S.Time_In_Phase < P.Release_Pulse_us)` | Phase timer advances before the transition check, and that check leaves the release phase at the pulse length |
-| No outlet opens on an exhausted budget, and every release step spends one loop period of it | `Antilock.Channel.Step`, budget clause | Release is entered and kept only with at least one period of budget left, and that period is subtracted after the transition |
+| No outlet opens on an exhausted budget, and a release step spends one loop period of it unless its window starts again at that step | `Antilock.Channel.Step`, budget clause | Release is entered and kept only with at least one period of budget left, and that period is subtracted after the transition |
+| The phase timer counts loop periods since its phase began | `Antilock.Channel.Step`, timer clause | Timer advances once at the start of every step, and each change of phase clears it |
+| A hold is bounded in time unless its wheel re-accelerates | `Antilock.Channel.Step`, `(if S.Current = Hold then S.Time_In_Phase < P.Hold_Max_us or else S.Accel >= C.Thresholds.Reaccel_Threshold)` | Hold ends at `Hold_Max_us`, in release or in build, unless its wheel re-accelerates. That check runs once per step, after those for recovery, re-acceleration and release, so a hold lasts under `Hold_Max_us` plus one loop period |
+| A hold of an enabled channel ends in release or in build | `Antilock.Channel.Step`, `(if C.Enabled and then S'Old.Current = Hold then S.Current /= Passive)` | Hold has no transition to passive while its channel is enabled. With the budget clause, a hold on a spent budget ends in build |
+| A build of an enabled channel enters hold on wheel deceleration past the threshold, or on slip past the release threshold with a release step left in the budget, and for no other cause | `Antilock.Channel.Step`, build clause, an equality | Build tests those two conditions first in every step, on deceleration and slip computed in that step and on the budget left before it |
+| A build that stays out of hold goes passive at `Build_Max_us` and builds on until then | `Antilock.Channel.Step`, build exit clause, an equality | Build has one transition to passive while its channel is enabled, at its time limit |
+| A channel's next phase is one function of its phase, enable, acceleration, slip, phase timer, release budget, thresholds and parameters | `Antilock.Channel.Step`, `S.Current = Next_Phase (...)`, an equality | Body takes its exits in the order of `Next_Phase`, and the proof compares both for every input. No other field of a channel's state decides its next phase (D19) |
+| A release window counts each step and starts again at `Release_Window_us` with a full budget, and within a window a release step alone draws on that budget | `Antilock.Channel.Step`, `S.Window_Elapsed = ...` and `S.Release_Budget = ...`, two equalities | Body counts its window before a phase's exits, draws after them and refills last. No exit of a phase writes either field |
+| A channel stores the acceleration and slip of its new wheel speed | `Antilock.Channel.Step`, `S.Accel = Wheel.Acceleration_Of (...)` and `S.Slip = Wheel.Slip_Of (...)` | Both are computed first in every step, from stored speed, new speed and reference |
 | Release starts only on a wheel slipping past the map's release threshold | `Antilock.Channel.Step`, slip clause | Release is entered only from hold, under the slip condition, on slip computed in that same step |
 | Pump is requested whenever an outlet is open | `Antilock.Channel.Step`, `(if S.Current = Release then S.Pump_Request)` | Its request is the release phase or the run-on timer |
 | A fault latches, drops the relay and lights the lamp | `Antilock.Controller.Step`, fault clauses | Fault field is written only while it is `None`, and relay and lamp are computed from it |
@@ -23,7 +32,7 @@ Every claim is a postcondition in `core/src`, proved by GNATprove at level 2 wit
 | No intervention without the pedal, below the speed floor, with the map off, outside the supply range, or with a sensor down | `Antilock.Controller.Step`, enable clause | Enable condition contains all five terms, and a channel stepped without it is passive |
 | Pump runs whenever an outlet is open | `Antilock.Controller.Step`, `(for all W => (if O.Valves (W).Outlet_Open then O.Pump))` | An open outlet implies the relay, an enabled release phase, and that channel's pump request |
 | An open outlet belongs to a channel in its release phase within the pulse bound | `Antilock.Controller.Step`, last clause | Every output is the command of its source channel, and that channel's own contract bounds the phase |
-| Every arithmetic result is in range, with each saturation stated as a case of its postcondition | `Antilock.Wheel`, `Antilock.Reference`, `Antilock.Units.Saturating_Add` | Silver proof of the core, with exact value and saturated case both in the contract (D5) |
+| Every arithmetic result is in range, with each saturation at a type's upper bound stated as a case of its postcondition | `Antilock.Wheel`, `Antilock.Reference.Max_Drop`, `Antilock.Units.Saturating_Add` | Silver proof of the core, with exact value and saturated case both in the contract (D5) |
 
 ## Assumptions
 
@@ -49,14 +58,16 @@ to provide:
 | Hazard | Mitigation | Where |
 |---|---|---|
 | Unintended release: an outlet opens on a wheel that is not slipping | Slip clause of the channel contract, with the selected map's release threshold | Proved |
-| Runaway release: an outlet stays open and the caliper empties | Pulse bound and budget: at most twice the budget of release in any window (D12) | Proved |
+| Runaway release: an outlet stays open | Pulse bound and budget: at most twice the budget of release in any window (D12) | Proved for each step: pulse bound, window count, refill and a release step's draw. The bound over a sliding window follows from those and from `Init`'s full budget by a count of steps, and that count is not proved |
+| A caliper stays empty after its budget is spent | Hold bound: a hold ends in under `Hold_Max_us` plus one loop period unless its wheel re-accelerates, and it ends in build while the budget is spent (D19). One budget can empty a caliper, and the scenario gate limits time with every caliper under 100 kPa at full pedal to 0.5 s | Proved for the hold and its exit, with pressure a scenario limit. No fault latches |
+| Pressure builds on a wheel that is still locked, after its budget is spent | None in the cycle. The hold bound ends that hold in build (D19), and a build before recovery can lock the wheel again (D7). The scenario gate limits one wheel lock to 0.6 s on snow, where its longest is 0.55 s | Scenario limit, not proved. No fault latches |
 | Release after a fault or a sensor loss | Fault latch, relay and enable clause | Proved |
 | Intervention at standstill or without the pedal | Speed floor and pedal clause of the enable condition | Proved |
 | A locked part-time four-wheel-drive train brings every wheel down together | Reference ramp from the accelerometer (D8) | Proved for the ramp, whose margins are a calibration |
 | Software stops running with coils energized | Heartbeat supervisor drops the relay, and the de-energized unit is the plain path | Roadmap Phase 2, outside the core |
 | A coil driver fails on | Relay opens the common supply, and a stuck outlet then closes | Hardware, outside the core |
 | An outlet valve sticks open mechanically | None in software: the unit's own health, bench-tested before installation | Roadmap Phase 2 |
-| Accelerometer reads too low while the vehicle decelerates hard | The reference ramp slows and slip reads high. The budget bounds outlet-open time alone: each channel stays in hold between pulses, and pressure stays low until the reference comes down at the ramp's margin (D17). A plausibility check against the wheels is open | Open, roadmap Phase 2 |
+| Accelerometer reads too low while the vehicle decelerates hard | The reference ramp slows, and slip reads high on wheels that do not slip. D19's hold bound returns pressure between budgets, and a dry stop on the plant still takes 55 m to 120 m against about 30 m. No fault latches. A check of the reference against wheel speeds is open | Open, `ROADMAP.md` open questions |
 | Pedal switch fails on | No release without pressure past the threshold as well | Proved (pedal clause) |
 | Pressure sensor fails high | A pressure without the switch latches `Pedal_Mismatch` after the grace period | Proved |
 | Pump does not run while releasing | Pump clause. A pump failure is a bench and monitoring matter | Proved for the command, with the motor outside the core |
@@ -72,3 +83,13 @@ to provide:
   a vehicle's stopping distance.
 - Thresholds and timings of a vehicle file are a calibration, obtained on the vehicle with
   the map switch off position in reach.
+- `Next_Phase` is a statement of the cycle, and the proof compares the body of
+  `Antilock.Channel.Step` with it. Its agreement with D7, D12 and D19 is tested and not
+  proved. The scenario checker's sweep compares it with a second statement of those
+  entries, over slip, speed change, budget and window time values at their thresholds and
+  range ends, enabled and disabled (D19).
+- Pulses of a build have no clause. Scenario runs exercise them.
+- D12's bound of twice the budget over a sliding window is not proved. Each step's window
+  count, refill and draw are proved, as is `Init`'s full budget, and that bound follows by
+  a count of steps.
+- Pump run-on time has no clause and no check.

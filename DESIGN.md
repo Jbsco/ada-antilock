@@ -93,6 +93,19 @@ functional contracts of `docs/safety-case.md`:
 `prove.do` prints the assume count on every run. The plant model and its checker are
 tested, not proved.
 
+Amended 2026-12-14: D19 adds these contracts of `Antilock.Channel.Step`:
+
+- phase timer counts loop periods since its phase began
+- hold is bounded in time unless its wheel re-accelerates
+- hold of an enabled channel ends in release or in build
+- build enters hold for slip only with a release step left in its budget
+- build of an enabled channel goes passive only at `Build_Max_us`
+- stored speed, acceleration and slip are those of its new wheel speed
+- next phase is `Next_Phase` of its phase, phase timer, budget and wheel speed before that
+  step, and of that step's inputs
+- release window counts each step, its end refills the release budget, and a release
+  step alone draws on that budget
+
 ## D5. Integer units (2026-10-19)
 
 Speeds are millimetres per second, accelerations millimetres per second squared, slip
@@ -142,6 +155,10 @@ driver of either system meets the same dial.
 Amended 2026-12-13: a hold ends at `Hold_Max_us` only while slip is under the release
 threshold. Past that threshold with a spent budget, a hold lasts until the budget
 refills (D12).
+
+Amended 2026-12-14: D19 removes that exception. A hold lasts under `Hold_Max_us` plus one
+loop period unless its wheel re-accelerates, and a build enters hold for slip only while
+the budget has a release step left.
 
 ## D8. Reference speed (2026-10-19)
 
@@ -193,6 +210,14 @@ slip reads past the release threshold. It stays in hold with its inlet closed un
 budget refills, then releases again. The washboard run of D17 has 1.9 s of released
 brakes that way, and `ROADMAP.md` has the open question.
 
+Amended 2026-12-14: with D19 a hold on a spent budget ends in under `Hold_Max_us` plus one
+loop period unless its wheel re-accelerates. It ends in build, or in release where the
+window has refilled.
+
+D19 also states each step's window count, refill and draw as clauses of
+`Antilock.Channel.Step`. The bound over a sliding interval follows from those clauses and
+from `Init`'s full budget by a count of steps, and that count is not proved.
+
 ## D13. Host plant model (2026-10-19)
 
 `tests/` integrates a longitudinal vehicle:
@@ -210,6 +235,9 @@ regression gate for the cycle and the monitor, not a prediction for a vehicle: t
 has no load transfer, no lateral dynamics and no valve delay.
 
 Amended 2026-12-13: D17 adds load transfer and road profiles to the model.
+
+Amended 2026-12-14: D19 adds an accelerometer gain to the model. Its checker gains a
+limit on time without caliper pressure at full pedal.
 
 ## D14. First target (2026-10-19)
 
@@ -317,6 +345,10 @@ The model has no suspension travel, no tire relaxation, no lateral dynamics and 
 delay, and a locked wheel on a loose surface builds no wedge. These limits are a
 regression gate, as in D13, and no prediction for a vehicle.
 
+Amended 2026-12-14: D19 bounds the hold that kept brakes released in this entry's
+washboard run. That run now takes 34.7 m with the map on, with 0.17 s of every caliper
+under 100 kPa at full pedal. The plant's acceleration sample is as it was.
+
 ## D18. Load and drive-train candidates (2026-12-13)
 
 We reviewed proposals for wheel load, unloaded wheels and drive-train state against the
@@ -364,3 +396,169 @@ Travel gives spring force without damper force. A caliper at pressure stops an u
 wheel, as the crest run with the map off shows. Wheel speeds already find a spinning
 wheel. It seems plausible that load changes rolling radius by little against the example
 vehicle file's release thresholds of 12 % and more. That change is unmeasured here.
+
+Amended 2026-12-14: the washboard figures of this entry are from the core before D19.
+
+## D19. Hold bound on a spent release budget (2026-12-14)
+
+Before this entry the core ended a hold at `Hold_Max_us` only while slip read under the
+release threshold. Past that threshold with a spent budget, a channel stayed in hold with
+its inlet closed until its budget refilled, and then released again. D12 expected the
+budget to return pedal pressure there. The washboard run of D17 showed that it did not.
+
+A low accelerometer reading makes that case last for a whole stop. D8's reference ramp
+then falls slower than the vehicle, so slip reads past the release threshold on wheels
+that do not slip. `Plant.Vehicle` has an `Accel_Gain` that scales that reading. On dry
+asphalt from 80 km/h, with 33.8 m for the map off:
+
+| Map | Accelerometer reading | Core before this entry | Core with it |
+|---|---|---|---|
+| 6 | True | 29.9 m | 29.9 m |
+| 6 | Half | 254.7 m in 20 s, and still at 10.5 m/s | 93.0 m |
+| 6 | Zero | 316.3 m in 20 s, and still at 14.6 m/s | 104.5 m |
+| 1 | Half | 299.6 m in 20 s, and still at 12.8 m/s | 117.3 m |
+| 1 | Zero | 347.0 m in 20 s, and still at 16.1 m/s | 120.1 m |
+| 11 | Half | 185.6 m in 20 s, and still at 7.6 m/s | 55.4 m |
+| 11 | Zero | 258.9 m in 20 s, and still at 11.9 m/s | 85.2 m |
+
+At map 6, before this entry, the two low readings gave 11.1 s and 12.8 s with every
+caliper under 100 kPa at full pedal, in stretches of up to 1.5 s and 2.8 s. No fault
+latched.
+
+We changed `Antilock.Channel.Step` in two places:
+
+- hold ends at `Hold_Max_us` unless its wheel re-accelerates past the map's threshold,
+  whatever slip reads
+- build enters hold for slip only while its budget has a release step left
+
+Its postcondition states the second. For the first it gives an upper bound: a hold's
+limit is checked once per step, so that hold lasts under `Hold_Max_us` plus one loop
+period. More clauses support them. The phase timer counts loop periods since its phase
+began. A hold of an enabled channel ends in release or in build.
+
+Clauses for a build's exits are equalities. A build of an enabled channel enters hold when
+its wheel decelerates past the threshold, or when slip reads past the release threshold
+with a release step left in its budget, and for no other cause. A build that stays out of
+hold goes passive at `Build_Max_us` and builds on until then. So a channel with a spent
+budget builds until its wheel decelerates past the threshold or `Build_Max_us` ends.
+
+A build that reaches `Build_Max_us` goes passive, and a passive channel enters hold on
+slip with no test of its budget. With a spent budget and slip past the release threshold,
+that channel is then in hold again, under the same bound.
+
+The postcondition also states a channel's next phase as one function. `Next_Phase` in
+`Antilock.Channel` gives that phase from its phase before, enable, acceleration, slip,
+phase timer with that step counted, release budget before it, thresholds and parameter
+set. `Step` is proved to end in that phase. It is also proved to store the acceleration
+and slip that `Antilock.Wheel` gives for its new wheel speed.
+
+So a channel's next phase follows from its phase, phase timer, release budget and stored
+wheel speed, and from what `Step` is given. No other field of its state can change it.
+
+`Next_Phase` has the order of a hold's exits at its limit. A hold with a release step
+left releases a wheel that slips past the release threshold, where a spent budget would
+send it to build. A re-accelerating wheel stays in hold past that limit until its slip
+falls to the recover threshold. A hold also lasts while no exit applies, which its upper
+bound does not say.
+
+The postcondition states a channel's release window and release budget at every step as
+well. Its window counts each step and starts again at `Release_Window_us` with a full
+budget. Within a window a release step draws one loop period, and no other step changes
+that budget. So within its window a spent budget stays spent whatever phase a step ends
+in, and whether its channel is enabled or not. D12's bound over a sliding interval follows
+from these clauses and from `Init`'s full budget by a count of steps, and that count is
+not proved.
+
+An earlier form had one clause for each exit of a hold. With them GNATprove reached its
+step limit at level 2, on this postcondition and on an assertion of
+`Antilock.Controller.Step`. One equality with an expression function proves at level 2.
+
+`Saturating_Add` in `Antilock.Units` and `Max_Drop` in `Antilock.Reference` now state
+their values in a postcondition, as D5 says of each result with a saturated case. No
+parameter set reaches that case of `Max_Drop`. A ramp of at most 25 m/s² over a loop
+period of at most 20 ms is a drop of at most 0.5 m/s, and `Speed` ends at 120 m/s. Before
+this entry each was its own definition, and the timer clause above rests on the first.
+
+The scenario checker also steps one channel from a set state. It takes each way out
+of a hold of an enabled channel once: build at the recover threshold, release, and build
+at the limit. It does the same for a build, and it checks that a hold on a spent budget
+lasts until one step before its limit.
+
+A re-accelerating wheel past that limit is stepped on a spent budget, with a release step
+left, and with slip between the recover and release thresholds. A passive channel and a
+release are each stepped on a spent budget as well. A hold on a spent budget is stepped to
+its release window's end, where it has its budget again and a new window starts. One step
+earlier that budget is still spent.
+
+Steps within a window are read for their window count and budget. A hold leaves its
+budget as it was, a release step draws one loop period, and a build that goes passive on
+a spent budget keeps it spent. A release step at its window's end has a full budget. A
+channel disabled on a spent budget keeps it spent, and has a full budget at its window's
+end.
+
+A sweep then steps a channel from each phase over values of slip, speed change and budget,
+with its channel enabled and disabled. A disabled channel is expected to end each step
+passive. Those values are each threshold with a value on each side, and both ends of each
+range: a standing wheel, a full budget and the largest acceleration of either sign.
+
+A standing wheel is stepped with speed changes of zero and below alone, since its speed
+before a step cannot be below zero. A wheel that gains speed is stepped up to the highest
+slip that its gain allows: 998 permille at the re-acceleration threshold and just under it,
+997 just past it, and 900 at the largest gain.
+
+The sweep repeats those steps for each build state that a channel reaches: closed before a
+first build, then open and closed with a first pulse's length and with a later one's. Each
+start state has the valve command and pump request of its phase. Its stored slip and
+acceleration are zero, and `Step` replaces both before an exit reads them.
+
+It starts a hold from each loop period up to `Hold_Max_us` and a build from each up to
+`Build_Max_us`, and it steps a release on both sides of its pulse length. Each phase is
+also stepped from the longest time its timer reads. The sweep compares each phase that
+results with the order of exits that D7, D12 and this entry give. It also reads back each
+phase timer: zero in a new phase, and one loop period later in a phase that lasts, up to
+that timer's limit.
+
+That sweep checks phase, slip, phase timer, budget and window count. It takes each step
+at a release window's start, at its last step with one step on each side, and at the
+longest window time. Within a window it expects the start budget, less one loop period
+where a step ends in release. A step that ends a window has to leave a full budget and a
+window count of zero. Build pulses and pump run-on time are outside it.
+
+Its expected phase is a second statement of the cycle, written in the test from speed
+changes per step. So this sweep compares `Next_Phase` with D7, D12 and this entry at each
+value it steps. A change made to body and contract together could pass it between two of
+those values. A change to the body's next phase, budget or window count alone fails the
+proof, for any field or value it reads.
+
+The scenario checker now limits time with every caliper under 100 kPa at full pedal to
+0.5 s in each run with the map on. Both low readings are scenarios at map 6, with 0.34 s
+and 0.37 s. Each has to show at least `Hold_Max_us` of that time as well, so a run that
+never releases every caliper does not meet the limit. Their distance limit of 3.25 times
+the locked distance records what this core does, and it is not a target.
+
+Two earlier runs change. Snow takes 140.4 m with a longest lock of 0.55 s, against 140.2 m
+and 0.49 s, under its 0.6 s limit. Washboard takes 34.7 m against 36.5 m, and its 1.9 s
+with released brakes is now 0.17 s. Each other run of D13 and D17 keeps its distance, lock
+time and release steps.
+
+Snow's longer lock comes from this bound. Late in that run both front wheels stand at
+0 m/s while their channels build, twice for 0.2 s, and the second time is inside the
+longest lock. The earlier core kept such a channel in hold until its budget refilled. D7
+says that a build before recovery locks the wheel again. `docs/safety-case.md` lists it as
+a hazard under a scenario limit.
+
+The gate runs map 6. Rows for maps 1 and 11 are from the same checker with its map
+changed, outside the gate. At those maps each run with a true reading keeps its distance
+with this entry, and snow's longest lock rises by 0.05 s. Time with every caliper under
+100 kPa stays under 0.45 s, and it is longest at map 11 with a zero reading. At map 1 both
+low readings exceed the gate's ratio of 3.25: 117.3 m and 120.1 m are 3.47 and 3.55 times
+33.8 m.
+
+A low reading is not solved by this entry. It still gives a dry stop of 55 m to 120 m
+against about 30 m, and no fault latches. The reference stays above every wheel, so each
+channel spends its budget, builds, and releases again when the window refills.
+
+`ROADMAP.md` has the open question, and these traces give its first candidate a measure.
+With a low reading, every wheel reads past the release threshold with none re-accelerating
+for 3.9 s to 5.9 s at a time across the three maps. With a true reading the longest such
+time is 0.58 s, on washboard at map 6, and at most 0.22 s in any other run.
