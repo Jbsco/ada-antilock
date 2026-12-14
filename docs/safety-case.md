@@ -73,7 +73,8 @@ to provide:
 | Pump does not run while releasing | Pump clause. A pump failure is a bench and monitoring matter | Proved for the command, with the motor outside the core |
 | Traction, pedal-sourced: a closed inlet keeps pedal pressure from a wheel with grip while the driver brakes to stop | A bound on that hold in speed, pedal pressure and time, with every inlet open past it | Open, roadmap Phase 7 |
 | Traction, pump-sourced: pressure builds on a wheel without the pedal | A build bounded in speed, time, pressure and duty, and no release without the pedal (D2) | Open, roadmap Phase 7 |
-| Traction: one wheel spins while the driver brakes, the reference follows it, and an outlet opens on a wheel with grip | A vehicle speed that a spinning wheel does not raise | Open, roadmap Phase 7 |
+| One wheel spins with the pedal applied, or spun in the seconds before, and an outlet opens on a wheel with grip | None today. The reference follows the fastest wheel and falls at its ramp's rate, so wheels with grip read slip and release within their budget. The hold bound returns pressure in build pulses (D19). A vehicle speed that a spinning wheel does not raise is open | Open, roadmap Phase 7 and `ROADMAP.md` open questions |
+| A wheel at rest beside a wheel spinning at twice the speed floor or more, off the pedal, latches `Sensor_Dropout` on a vehicle that does not move | None today. The unit goes to its plain hydraulic path with the lamp on, and anti-lock is off until `Init`. A dropout rule that tells a wheel at rest from a failed sensor is open | Open, `ROADMAP.md` open questions |
 
 ## What the proof does not reach
 
