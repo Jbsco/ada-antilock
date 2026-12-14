@@ -2,8 +2,8 @@
 """Generate the Antilock.Vehicle package from a vehicle YAML file.
 
 Every field of Antilock.Parameters.Set and Antilock.Parameters.Thresholds is read from the
-Ada specification with its range and default, so the YAML is checked against the ranges
-the controller declares and no range is kept twice. The conditions between fields mirror
+Ada specification with its range and default, so the YAML is checked against ranges the
+controller declares and no range is kept twice. Conditions between fields mirror
 Antilock.Parameters.Valid and are listed in CROSS_CHECKS.
 Usage: gen-vehicle.py <vehicle.yaml> <antilock-vehicle.ads> [--spec <antilock-parameters.ads>]
        gen-vehicle.py <vehicle.yaml> --check"""
@@ -21,7 +21,7 @@ SPEC = ROOT / "core" / "src" / "antilock-parameters.ads"
 UNITS = ROOT / "core" / "src" / "antilock-units.ads"
 MAP_COUNT = 11
 
-# The conditions of Antilock.Parameters.Valid, as (description, predicate over the flat values).
+# Conditions of Antilock.Parameters.Valid, as (description, predicate over the flat values).
 CROSS_CHECKS = [
     ("loop_period_us <= release_pulse_us", lambda v: v["loop_period_us"] <= v["release_pulse_us"]),
     ("release_pulse_us <= release_budget_us", lambda v: v["release_pulse_us"] <= v["release_budget_us"]),
@@ -37,7 +37,7 @@ def number(text):
 
 
 def type_ranges(units_path):
-    """The integer types of Antilock.Units: name -> (low, high)."""
+    """Integer types of Antilock.Units: name -> (low, high)."""
     ranges = {}
     for m in re.finditer(r"type\s+(\w+)\s+is\s+range\s+(-?[\d_]+)\s*\.\.\s*(-?[\d_]+)\s*;", units_path.read_text()):
         ranges[m.group(1).lower()] = (number(m.group(2)), number(m.group(3)))
@@ -45,7 +45,7 @@ def type_ranges(units_path):
 
 
 def record_fields(spec_text, record):
-    """The fields of a record type: name -> dict(type, low, high, default), in declaration order."""
+    """Fields of a record type: name -> dict(type, low, high, default), in declaration order."""
     body = re.search(r"type\s+" + record + r"\s+is\s+record(.*?)end\s+record;", spec_text, re.S).group(1)
     fields = {}
     pattern = re.compile(r"^\s*(\w+)\s*:\s*(\w+)(?:\s+range\s+(-?[\d_]+)\s*\.\.\s*(-?[\d_]+))?\s*:=\s*(.+?);\s*$", re.M)

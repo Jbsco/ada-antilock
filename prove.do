@@ -8,21 +8,21 @@ if ! command -v alr >/dev/null 2>&1; then
     exit 0
 fi
 cd core || exit 1
-# Regenerate the crate configuration so the proof runs under the development
-# profile whatever a dependent crate's build left behind.
+# Regenerate crate configuration so the proof runs under the development profile,
+# whatever a dependent crate's build left behind.
 alr -n build --stop-after=generation >/dev/null 2>&1
 echo "Running SPARK proofs..."
-# PROVE_JOBS caps the prover parallelism on hosts that share their memory; the default
+# PROVE_JOBS caps prover parallelism on hosts that share their memory, and its default
 # uses every core. PROVE_SWITCHES adds switches after the project file's. PROVE_UNITS
-# names the source files to analyze, one -u each; unset, the whole core is analyzed.
+# names source files to analyze, one -u each. Unset, the whole core is analyzed.
 UNIT_ARGS=""
 for unit in ${PROVE_UNITS:-}; do UNIT_ARGS="$UNIT_ARGS -u $unit"; done
 [ -n "$UNIT_ARGS" ] && echo "Units:${PROVE_UNITS// / }" | tr ' ' '\n' | sed '1!s/^/  /'
 set -o pipefail
 PROVE_OUT=$(alr -n exec -- gnatprove -P antilock_core.gpr -j"${PROVE_JOBS:-0}" ${PROVE_SWITCHES:-} $UNIT_ARGS --output=oneline 2>&1 | tee >(cat >&2); exit "${PIPESTATUS[0]}")
 EXIT_CODE=$?
-# A unit that fails to compile is dropped from the analysis without a nonzero
-# exit, so any error line fails the gate.
+# A unit that fails to compile is dropped from analysis without a nonzero exit,
+# so any error line fails the gate.
 if [ $EXIT_CODE -eq 0 ] && printf '%s\n' "$PROVE_OUT" | grep -q ': error: '; then
     EXIT_CODE=1
 fi

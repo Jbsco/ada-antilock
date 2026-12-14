@@ -1,26 +1,26 @@
 # Roadmap
 
 Mission: an anti-lock brake controller in SPARK and Ada that any vehicle configures from a
-vehicle file and runs on a flight controller board, proved where proof buys assurance
-that tests cannot: no release without a slipping wheel, no release past its budget, no
-coil energized when the controller has no business touching the brakes.
+vehicle file and runs on a flight controller board. It is proved where proof buys
+assurance that tests cannot: no release without a slipping wheel, no release past its
+budget, no coil energized when the controller has no business touching the brakes.
 
-A phase is complete when its units prove with no assume, the scenario gate holds, and the
+A phase is complete when its units prove with no assume, the scenario gate passes, and the
 gates on `main` are green.
 
 ## Phases
 
-- Phase 0, complete 2026-10-19. Foundation. Core crate proved, the plant model and the
-  scenario gate, the vehicle generator, the gates, CI, the design ledger, the safety
-  case and the hardware notes.
-- Phase 1, open. Target crate for the CLRacing F4S: the Cortex-M4 runtime, timer input
-  capture for four wheel sensors, the coil, pump and relay outputs, ADC for the pressure
-  sensors, the map ladder and the supply, the MPU-6000 longitudinal axis over SPI, UART
-  telemetry, trace logging to the board flash, and `flash.do` over DFU.
-- Phase 2, open. Bench and hardware in the loop. A hydraulic unit on a rig with a master
-  cylinder, pressure sensors and calipers, to measure the valve and pump response the
-  plant model assumes; the plant model driving the board over UART; the coil driver
-  board; the supervisor microcontroller that holds the valve relay on a heartbeat.
+- Phase 0, complete 2026-10-19. Foundation. Core crate proved, plant model and scenario
+  gate, vehicle generator, gates, CI, design ledger, safety case and hardware notes.
+- Phase 1, open. Target crate for the CLRacing F4S, with the Cortex-M4 runtime and
+  `flash.do` over DFU. Inputs: timer capture for four wheel sensors, ADC for pressure
+  sensors, map ladder and supply, and the MPU-6000 longitudinal axis over SPI. Outputs:
+  coils, pump and relay, UART telemetry, and trace logging to board flash.
+- Phase 2, open. Bench and hardware in the loop: a hydraulic unit on a rig with a master
+  cylinder, pressure sensors and calipers, which measures the valve and pump response the
+  plant model assumes. Also the plant model driving the board over UART, the coil driver
+  board, and the supervisor microcontroller that keeps the valve relay on while it gets a
+  heartbeat.
 - Phase 3, open. Vehicle commissioning. Rear-axle-only mode first, which contains any
   failure to the rear axle, then the fronts; a gravel-lot protocol with the map switch
   off position in reach; every stop logged.
@@ -52,14 +52,15 @@ gates on `main` are green.
     since every wheel can spin at once.
   - Vehicle speed. Both forms need one that a spinning wheel does not raise, since the
     reference of D8 follows the fastest wheel.
-- Phase 8, candidate. Yaw control on loose surfaces. A target yaw rate from a steering
-  angle sensor and the vehicle speed, the measured rate from the board's gyro, and a
-  single-wheel build against the error, with thresholds wide enough for the driver's own
-  slides and an off position on the switch. A wrong build at speed in a corner is a worse
-  failure than a wrong release, so the claims bound the build in time, pressure, speed
-  window and yaw error before any vehicle test. Needs pump-sourced circuit state from
-  Phase 7, a steering angle sensor and a rigid mount for the board. Opening this phase
-  amends D2.
+- Phase 8, candidate. Yaw control on loose surfaces. It takes a target yaw rate from a
+  steering angle sensor and vehicle speed, and a measured rate from the board's gyro. It
+  builds pressure on a single wheel against the error, with thresholds wide enough for the
+  driver's own slides and an off position on the switch. Opening this phase amends D2.
+  - Claims bound the build in time, pressure, speed window and yaw error before any
+    vehicle test, since a wrong build at speed in a corner is a worse failure than a wrong
+    release.
+  - Needs the pump-sourced circuit state of Phase 7, a steering angle sensor and a rigid
+    mount for the board.
 
 ## Open questions
 
@@ -72,7 +73,7 @@ gates on `main` are green.
   state input is a candidate (D18), after a plant scenario with a coupled train.
 - Whether a handbrake switch input should set the rear channels passive, so a deliberate
   rear lock with the pedal applied does not spend the release budget on a caliper the
-  handbrake holds.
+  handbrake clamps.
 - Whether `teeth` should be per axle, since a ring inside a live axle tube is far smaller
   than one on a front hub and the sensor's pitch guideline caps the count by diameter.
 - Whether a build should be faster after a wheel reloads. Past the crest of D17 the build
