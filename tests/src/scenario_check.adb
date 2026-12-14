@@ -297,6 +297,10 @@ procedure Scenario_Check is
       Check (Without.Longest_Released = 0.0, Name & ": no caliper pressure at full pedal with the map off");
       Check (Near (With_Abs.Peak_Reading, Accel_Gain * With_Abs.Peak_Decel),
              Name & ": accelerometer reading does not follow its gain");
+      if Accel_Gain < 1.0 then
+         Check (With_Abs.Longest_Released >= Float (P.Hold_Max_us) / 1.0E6,
+                Name & ": a low accelerometer reading did not release each caliper");
+      end if;
       Has_Run (Load.Terrain.Kind) := True;
       case Load.Terrain.Kind is
          when Plant.Level =>
@@ -476,6 +480,8 @@ begin
                  Load => (CG_Height => Raised_CG,
                           Terrain   => (Kind => Plant.Washboard, Start => 20.0, Length => 30.0, Depth => 0.6,
                                         Wavelength => 0.75)));
+   Surface_Pair ("accel-half", (others => Plant.Dry_Asphalt), 3.25, 0.3, Accel_Gain => 0.5);
+   Surface_Pair ("accel-zero", (others => Plant.Dry_Asphalt), 3.25, 0.3, Accel_Gain => 0.0);
    Check ((for all Kind in Plant.Profile_Kind => Has_Run (Kind)), "load: a road profile has no scenario");
    if Failures = 0 then
       Put_Line ("scenario check: all scenarios within limits");
