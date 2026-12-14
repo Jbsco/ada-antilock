@@ -9,10 +9,10 @@ catches, with no guessing about parser internals.
 Also flags accidental setext headings (---/=== under a non-blank line), which turn a
 paragraph line into a heading.
 
-Fenced code (```) is banned outright: under default discount flags a fence degrades
-into an inline-code paragraph, and under Okular's flag set (fencedcode enabled) a
-table directly after a fenced block is swallowed into the paragraph -- measured on
-discount 3.0.1.3, GAME-STATE.md field table. Indented (4-space) code blocks render
+Fenced code (```) is banned outright. Under default discount flags a fence degrades
+into an inline-code paragraph. Under Okular's flag set (fencedcode enabled) a table
+directly after a fenced block is swallowed into the paragraph, as measured on
+discount 3.0.1.3. Indented (4-space) code blocks render
 correctly under every flag set; use those. As a backstop for adjacency quirks beyond
 fences, the file is rendered under BOTH flag sets and any table present in one but
 lost in the other is reported.

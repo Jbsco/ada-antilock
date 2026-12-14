@@ -45,7 +45,7 @@ if [ -n "$PATHS" ]; then
     echo "$PATHS" | sed 's/^/    /'
     FAIL=1
 fi
-# The library carries no downstream vehicle: a vehicle's name belongs in its own
+# The library names no downstream vehicle: a vehicle's name belongs in its own
 # repository and its vehicle file.
 VEHICLES=$(git ls-files -z | xargs -0 grep -nliE 'wd21|pathfinder|nissan|hardbody' 2>/dev/null \
            | grep -v '^style.do$' || true)
