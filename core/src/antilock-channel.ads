@@ -4,8 +4,8 @@
 --  Release opens the outlet in bounded pulses while the wheel slips past
 --  the release threshold without re-accelerating and the release budget
 --  lasts. Build pulses the inlet open again once the slip falls to the
---  recover threshold, a long pulse first and short ones after, until the
---  wheel decelerates past the threshold again.
+--  recover threshold or the hold reaches its limit, a long pulse first and
+--  short ones after, until the wheel decelerates past the threshold again.
 with Antilock.Units; use Antilock.Units;
 with Antilock.Parameters;
 
@@ -78,6 +78,30 @@ package Antilock.Channel with Pure, SPARK_Mode is
             and then (if S.Current = Release and then S'Old.Current /= Release
                       then S.Slip >= C.Thresholds.Slip_Release)
             --  The pump is requested whenever the outlet is open.
-            and then (if S.Current = Release then S.Pump_Request);
+            and then (if S.Current = Release then S.Pump_Request)
+            --  Phase timer counts loop periods since its phase began.
+            and then S.Time_In_Phase = (if S.Current = S'Old.Current
+                                        then Saturating_Add (S'Old.Time_In_Phase, P.Loop_Period_us)
+                                        else 0)
+            --  A hold lasts under Hold_Max_us plus one loop period unless its
+            --  wheel re-accelerates.
+            and then (if S.Current = Hold
+                      then S.Time_In_Phase < P.Hold_Max_us or else S.Accel >= C.Thresholds.Reaccel_Threshold)
+            --  A hold of an enabled channel ends in release or in build.
+            and then (if C.Enabled and then S'Old.Current = Hold then S.Current /= Passive)
+            --  A build of an enabled channel enters hold when its wheel decelerates
+            --  past the threshold, or slips past the release threshold with a release
+            --  step left in its budget, and for no other cause.
+            and then (if C.Enabled and then S'Old.Current = Build
+                      then (S.Current = Hold)
+                           = (S.Accel <= -C.Thresholds.Decel_Threshold
+                              or else (S.Slip >= C.Thresholds.Slip_Release
+                                       and then S'Old.Release_Budget >= P.Loop_Period_us)))
+            --  A build that stays out of hold goes passive at Build_Max_us and builds
+            --  on until then.
+            and then (if C.Enabled and then S'Old.Current = Build and then S.Current /= Hold
+                      then S.Current = (if Saturating_Add (S'Old.Time_In_Phase, P.Loop_Period_us)
+                                           >= P.Build_Max_us
+                                        then Passive else Build));
 
 end Antilock.Channel;
