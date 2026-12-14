@@ -105,6 +105,10 @@ The thresholds come from one of eleven maps, selected by a twelve-position switc
 position 12 is off, the dial convention of the Bosch Motorsport ABS M5, so a driver of
 either system meets the same dial.
 
+Amended 2026-12-13: a hold ends at `Hold_Max_us` only while slip is under the release
+threshold. Past that threshold with a spent budget, a hold lasts until the budget
+refills (D12).
+
 ## D8. The reference speed (2026-10-19)
 
 The vehicle reference is the fastest wheel, held up by a ramp when every wheel falls
@@ -148,6 +152,11 @@ Each channel may release for `Release_Budget_us` within each fixed window of
 interval of one window's length the release time is therefore at most twice the budget.
 The bound caps what a wrong release can take from the driver: a channel that releases on
 a bad signal returns the pedal's pressure after the budget, and the window gives it back.
+
+Amended 2026-12-13: a channel does not return the pedal's pressure after its budget while
+slip reads past the release threshold. It stays in hold with its inlet closed until the
+budget refills, then releases again. The washboard run of D17 has 1.9 s of released
+brakes that way, and `ROADMAP.md` has the open question.
 
 ## D13. The host plant model (2026-10-19)
 
