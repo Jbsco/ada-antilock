@@ -2,21 +2,21 @@ with Antilock.Reference;
 
 package body Antilock.Controller with SPARK_Mode is
 
-   --  The speed of a wheel from its sample, the rear left speed for the
-   --  rear right wheel of a three-channel unit.
+   --  Speed of a wheel from its sample, rear left's speed for the rear
+   --  right wheel of a three-channel unit.
    function Speed_For
      (I : Inputs; P : Parameters.Set; W : Wheel_Position; Rear_Left_Speed : Speed) return Speed
    is (if P.Rear_Axle_Combined and then W = Rear_Right then Rear_Left_Speed
        else Wheel.Estimate (I.Wheels (W), P.Teeth, P.Circumference_mm));
 
    --  Whether a wheel that should emit edges gave none: no period yet or a
-   --  stale edge, on a channel that is not holding the wheel.
+   --  stale edge, on a channel that is not holding it.
    function Missing (I : Inputs; S : State; P : Parameters.Set; W : Wheel_Position) return Boolean is
      (not (P.Rear_Axle_Combined and then W = Rear_Right)
       and then (I.Wheels (W).Period_us = 0 or else I.Wheels (W).Age_us > P.Pulse_Timeout_us)
       and then S.Channels (W).Current = Channel.Passive);
 
-   --  The command a wheel's valves receive: its source channel's command
+   --  Command that a wheel's valves receive: its source channel's command
    --  with the relay on, passive without it.
    function Valve_For (S : State; W : Wheel_Position; P : Parameters.Set; Relay : Boolean)
      return Channel.Valve_Command
@@ -84,7 +84,7 @@ package body Antilock.Controller with SPARK_Mode is
          end if;
       end if;
 
-      --  The enable conditions and the map.
+      --  Enable conditions and map.
       Enabled := S.Fault = None and then I.Sensors_OK and then Pedal_Applied (I, P)
                  and then S.Reference >= P.Speed_Floor and then I.Map /= Off_Position
                  and then Supply_In_Range (I, P);
@@ -92,7 +92,7 @@ package body Antilock.Controller with SPARK_Mode is
               Reference  => S.Reference,
               Thresholds => P.Maps (if I.Map in Active_Map then I.Map else Active_Map'First));
 
-      --  The channels.
+      --  Channels.
       Channel.Step (S.Channels (Front_Left), S.Wheel_Speeds (Front_Left), Ctx, P);
       Channel.Step (S.Channels (Front_Right), S.Wheel_Speeds (Front_Right), Ctx, P);
       Channel.Step (S.Channels (Rear_Left), S.Wheel_Speeds (Rear_Left), Ctx, P);
@@ -100,7 +100,7 @@ package body Antilock.Controller with SPARK_Mode is
          Channel.Step (S.Channels (Rear_Right), S.Wheel_Speeds (Rear_Right), Ctx, P);
       end if;
 
-      --  The outputs.
+      --  Outputs.
       Relay := S.Fault = None;
       O := (Valves       => (Front_Left  => Valve_For (S, Front_Left, P, Relay),
                              Front_Right => Valve_For (S, Front_Right, P, Relay),
@@ -115,8 +115,8 @@ package body Antilock.Controller with SPARK_Mode is
             Valve_Relay  => Relay,
             Warning_Lamp => S.Fault /= None or else I.Map = Off_Position);
 
-      --  Cuts for the enable clause of the postcondition: a disabled step
-      --  leaves every stepped channel passive, so every output is passive.
+      --  Cuts for the postcondition's enable clause: a disabled step leaves
+      --  every stepped channel passive, so every output is passive.
       pragma Assert
         (if not Enabled
          then S.Channels (Front_Left).Current = Channel.Passive

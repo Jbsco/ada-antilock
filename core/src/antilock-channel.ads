@@ -1,11 +1,11 @@
---  The anti-lock cycle of one wheel. Passive leaves the pedal connected
---  to the caliper. Hold closes the inlet when the wheel decelerates past
---  the threshold, and keeps it closed while the wheel re-accelerates.
---  Release opens the outlet in bounded pulses while the wheel slips past
---  the release threshold without re-accelerating and the release budget
---  lasts. Build pulses the inlet open again once the slip falls to the
---  recover threshold or the hold reaches its limit, a long pulse first and
---  short ones after, until the wheel decelerates past the threshold again.
+--  Anti-lock cycle of one wheel. Passive leaves pedal and caliper
+--  connected. Hold closes its inlet when a wheel decelerates past the
+--  threshold, and keeps it closed while that wheel re-accelerates.
+--  Release opens its outlet in bounded pulses while a wheel slips past
+--  the release threshold without re-accelerating and its release budget
+--  lasts. Build pulses the inlet open again once slip falls to the
+--  recover threshold or a hold reaches its limit, a long pulse first and
+--  short ones after, until that wheel decelerates past the threshold again.
 with Antilock.Units; use Antilock.Units;
 with Antilock.Parameters;
 with Antilock.Wheel;
@@ -14,9 +14,8 @@ package Antilock.Channel with Pure, SPARK_Mode is
 
    type Phase is (Passive, Hold, Release, Build);
 
-   --  The commands to the two valves of one wheel. Both False is the
-   --  de-energized state: inlet open, outlet closed, the pedal connected to
-   --  the caliper.
+   --  Commands to one wheel's two valves. Both False is the de-energized
+   --  state: inlet open, outlet closed, pedal connected to its caliper.
    type Valve_Command is record
       Inlet_Closed : Boolean := False;
       Outlet_Open  : Boolean := False;
@@ -24,9 +23,9 @@ package Antilock.Channel with Pure, SPARK_Mode is
 
    Passive_Command : constant Valve_Command := (Inlet_Closed => False, Outlet_Open => False);
 
-   --  What the controller tells a channel at each step: whether control is
-   --  permitted at all, the vehicle reference, and the thresholds of the
-   --  selected map.
+   --  What a channel gets from its controller at each step: whether
+   --  control is permitted at all, vehicle reference, and the selected
+   --  map's thresholds.
    type Context is record
       Enabled    : Boolean := False;
       Reference  : Speed := 0;
@@ -49,7 +48,7 @@ package Antilock.Channel with Pure, SPARK_Mode is
       Pump_Request   : Boolean := False;
    end record;
 
-   --  The valve command a phase implies.
+   --  Valve command that a phase implies.
    function Command_Of (S : State) return Valve_Command is
      (Inlet_Closed => S.Current in Hold | Release or else (S.Current = Build and then not S.Build_Open),
       Outlet_Open  => S.Current = Release);
@@ -93,19 +92,19 @@ package Antilock.Channel with Pure, SPARK_Mode is
      with Post => S.Current = Passive and then S.Command = Passive_Command
                   and then not S.Pump_Request and then S.Release_Budget = P.Release_Budget_us;
 
-   --  One control step of one wheel at the new wheel speed.
+   --  One control step of one wheel at its new speed.
    procedure Step (S : in out State; New_Speed : Speed; C : Context; P : Parameters.Set)
      with Pre  => Parameters.Valid (P),
           Post =>
-            --  The command follows the phase, and a passive phase energizes nothing.
+            --  Command follows phase, and a passive phase energizes nothing.
             S.Command = Command_Of (S)
             and then (if S.Current = Passive then S.Command = Passive_Command)
             --  A disabled channel is passive.
             and then (if not C.Enabled then S.Current = Passive)
             --  A release pulse is bounded in time.
             and then (if S.Current = Release then S.Time_In_Phase < P.Release_Pulse_us)
-            --  A release step draws one loop period from the budget, so the
-            --  outlet never opens on an exhausted budget.
+            --  A release step draws one loop period from its budget, so no
+            --  outlet opens on an exhausted budget.
             and then (if S.Current = Release
                       then S'Old.Release_Budget >= P.Loop_Period_us
                            and then (S.Release_Budget = S'Old.Release_Budget - P.Loop_Period_us
@@ -113,7 +112,7 @@ package Antilock.Channel with Pure, SPARK_Mode is
             --  Release starts only on a wheel slipping past the release threshold.
             and then (if S.Current = Release and then S'Old.Current /= Release
                       then S.Slip >= C.Thresholds.Slip_Release)
-            --  The pump is requested whenever the outlet is open.
+            --  An open outlet requests the pump.
             and then (if S.Current = Release then S.Pump_Request)
             --  Phase timer counts loop periods since its phase began.
             and then S.Time_In_Phase = (if S.Current = S'Old.Current

@@ -1,7 +1,6 @@
---  The four-wheel controller: wheel speeds and the vehicle reference from
---  the samples, the fault monitor, the enable conditions, one channel
---  per wheel, and the outputs to the valves, the pump, the valve relay
---  and the warning lamp.
+--  Four-wheel controller: wheel speeds and vehicle reference from each
+--  step's samples, a fault monitor, enable conditions, one channel per
+--  wheel, and outputs to valves, pump, valve relay and warning lamp.
 with Antilock.Units; use Antilock.Units;
 with Antilock.Parameters;
 with Antilock.Channel;
@@ -20,11 +19,11 @@ package Antilock.Controller with Pure, SPARK_Mode is
 
    --  A fault latches until Init. Sensor_Dropout: a wheel gave no edges
    --  while the vehicle moved. Sensor_Fault: the board reports a failed
-   --  sensor. Pedal_Mismatch: pedal pressure without the pedal switch.
+   --  sensor. Pedal_Mismatch: pedal pressure without its switch.
    type Fault_Kind is (None, Sensor_Dropout, Sensor_Fault, Pedal_Mismatch);
 
-   --  The readings of one step. A three-channel unit (Rear_Axle_Combined)
-   --  supplies the axle's sample as Rear_Left and leaves Rear_Right unread.
+   --  Readings of one step. A three-channel unit (Rear_Axle_Combined)
+   --  supplies the rear axle's sample as Rear_Left and leaves Rear_Right unread.
    type Inputs is record
       Wheels             : Samples := (others => (others => <>));
       Longitudinal_Accel : Acceleration := 0;
@@ -35,8 +34,8 @@ package Antilock.Controller with Pure, SPARK_Mode is
       Sensors_OK         : Boolean := False;
    end record;
 
-   --  The commands of one step. Valve_Relay False cuts the supply of every
-   --  coil whatever the valve commands say.
+   --  Commands of one step. Valve_Relay False cuts every coil's supply,
+   --  whatever its valve commands say.
    type Outputs is record
       Valves       : Commands := (others => Channel.Passive_Command);
       Pump         : Boolean := False;
@@ -62,8 +61,8 @@ package Antilock.Controller with Pure, SPARK_Mode is
    function All_Passive (O : Outputs) return Boolean is
      (for all W in Wheel_Position => O.Valves (W) = Channel.Passive_Command);
 
-   --  The channel a wheel's valves follow: its own, or the rear left
-   --  channel's for the rear right wheel of a three-channel unit.
+   --  Channel that a wheel's valves follow: its own, or rear left's for
+   --  the rear right wheel of a three-channel unit.
    function Source_Of (W : Wheel_Position; P : Parameters.Set) return Wheel_Position is
      (if P.Rear_Axle_Combined and then W = Rear_Right then Rear_Left else W);
 
@@ -77,18 +76,18 @@ package Antilock.Controller with Pure, SPARK_Mode is
             --  A fault latches, drops the relay and lights the lamp.
             (if S'Old.Fault /= None then S.Fault = S'Old.Fault)
             and then (if S.Fault /= None then not O.Valve_Relay and then O.Warning_Lamp)
-            --  Without the relay nothing is energized and the pump is off.
+            --  Without its relay nothing is energized, pump included.
             and then (if not O.Valve_Relay then All_Passive (O) and then not O.Pump)
-            --  No intervention without the pedal, below the speed floor, with
-            --  the map off, outside the supply range, or with a sensor down.
+            --  No intervention without pedal, below the speed floor, with map
+            --  off, outside supply range, or with a sensor down.
             and then (if not Pedal_Applied (I, P) or else S.Reference < P.Speed_Floor
                          or else I.Map = Off_Position or else not Supply_In_Range (I, P)
                          or else not I.Sensors_OK
                       then All_Passive (O) and then not O.Pump)
-            --  The pump runs whenever an outlet is open.
+            --  Pump runs whenever an outlet is open.
             and then (for all W in Wheel_Position => (if O.Valves (W).Outlet_Open then O.Pump))
             --  An open outlet belongs to a channel in its release phase, within
-            --  the pulse bound, with the slip and budget conditions of the channel.
+            --  its pulse bound, with that channel's slip and budget conditions.
             and then (for all W in Wheel_Position =>
                         (if O.Valves (W).Outlet_Open
                          then S.Channels (Source_Of (W, P)).Current = Channel.Release
