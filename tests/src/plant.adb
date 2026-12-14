@@ -22,6 +22,39 @@ package body Plant is
 
    function Is_Front (W : Wheel_Position) return Boolean is (W in Front_Left | Front_Right);
 
+   -------------------
+   -- Load_Fraction --
+   -------------------
+
+   function Load_Fraction (V : Vehicle; W : Wheel_Position) return Float is
+      T : Profile renames V.Terrain;
+      X : constant Float := (if Is_Front (W) then V.Position else V.Position - V.Wheelbase) - T.Start;
+   begin
+      if X < 0.0 or else X >= T.Length then
+         return 1.0;
+      end if;
+      case T.Kind is
+         when Level =>
+            return 1.0;
+         when Crest =>
+            return T.Depth;
+         when Washboard =>
+            return Float'Max
+              (0.0, 1.0 + T.Depth * Ada.Numerics.Elementary_Functions.Sin (2.0 * Ada.Numerics.Pi * X / T.Wavelength));
+      end case;
+   end Load_Fraction;
+
+   -----------------
+   -- Normal_Load --
+   -----------------
+
+   function Normal_Load (V : Vehicle; W : Wheel_Position) return Float is
+      Share : constant Float := (if Is_Front (W) then V.Front_Share else 1.0 - V.Front_Share);
+      Moved : constant Float := (if Is_Front (W) then V.Transfer else -V.Transfer);
+   begin
+      return Float'Max (0.0, (V.Mass * Gravity * Share + Moved) / 2.0) * Load_Fraction (V, W);
+   end Normal_Load;
+
    --------
    -- Mu --
    --------
@@ -42,6 +75,7 @@ package body Plant is
       V.Position := 0.0;
       V.Accel := 0.0;
       V.Time := 0.0;
+      V.Transfer := 0.0;
       for W in Wheel_Position loop
          V.Wheels (W) := (Omega     => Speed / V.Radius,
                           Angle     => 0.0,
@@ -62,8 +96,7 @@ package body Plant is
       for W in Wheel_Position loop
          declare
             M     : Wheel_Model renames V.Wheels (W);
-            Share : constant Float := (if Is_Front (W) then V.Front_Share else 1.0 - V.Front_Share);
-            Load  : constant Float := V.Mass * Gravity * Share / 2.0;
+            Load  : constant Float := Normal_Load (V, W);
             Gain  : constant Float := (if Is_Front (W) then V.Front_Gain else V.Rear_Gain);
             Patch : constant Float := M.Omega * V.Radius;
             Slip  : Float := 0.0;
@@ -102,6 +135,7 @@ package body Plant is
          end;
       end loop;
       V.Accel := -Total_Force / V.Mass;
+      V.Transfer := V.Transfer + (Total_Force * V.CG_Height / V.Wheelbase - V.Transfer) * Dt / V.Tau_Pitch;
       V.Speed := V.Speed + V.Accel * Dt;
       if V.Speed < 0.0 then
          V.Speed := 0.0;
