@@ -174,6 +174,16 @@ parameter would run the reference down to the speed floor within two seconds and
 control with wheels locked. The accelerometer is therefore part of the controller, and a
 board without one reports `Sensors_OK` false.
 
+Amended 2026-12-14: `Antilock.Reference.Update` states its value in a postcondition. It
+returns the fastest wheel's speed, unless its previous value less `Max_Drop` is higher.
+That difference is taken in wide arithmetic. No wheel speed is below zero, so a drop
+larger than that previous value leaves the result at the fastest wheel's speed.
+
+Direct checks of the scenario checker read the update at named inputs of wheel speed,
+previous value and measured acceleration, and its largest drop against `Max_Vehicle_Decel`
+and `Decel_Margin` under the cap and at it. A change made to the update and its
+postcondition together passes them where it differs only between those inputs.
+
 ## D9. Three-channel layout (2026-10-19)
 
 A hydraulic unit with one rear channel (`Rear_Axle_Combined`) takes the axle's speed
