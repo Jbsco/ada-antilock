@@ -392,9 +392,17 @@ procedure Scenario_Check is
       V.Position := 10.0 + V.Wheelbase + 0.05;
       Check (Near (Plant.Load_Fraction (V, Rear_Left), 0.1), "load: rear axle one wheelbase behind the front");
       V.Position := 12.95;
-      Check (Near (Plant.Load_Fraction (V, Front_Left), 0.1), "load: front axle short of a crest's end");
+      Check (Near (Plant.Load_Fraction (V, Front_Left), 0.1) and then Near (Plant.Load_Fraction (V, Front_Right), 0.1),
+             "load: front axle short of a crest's end");
       V.Position := 13.05;
-      Check (Near (Plant.Load_Fraction (V, Front_Left), 1.0), "load: front axle past a crest's end");
+      Check (Near (Plant.Load_Fraction (V, Front_Left), 1.0) and then Near (Plant.Load_Fraction (V, Front_Right), 1.0),
+             "load: front axle past a crest's end");
+      V.Position := 12.95 + V.Wheelbase;
+      Check (Near (Plant.Load_Fraction (V, Rear_Left), 0.1) and then Near (Plant.Load_Fraction (V, Rear_Right), 0.1),
+             "load: rear axle short of a crest's end");
+      V.Position := 13.05 + V.Wheelbase;
+      Check (Near (Plant.Load_Fraction (V, Rear_Left), 1.0) and then Near (Plant.Load_Fraction (V, Rear_Right), 1.0),
+             "load: rear axle past a crest's end");
       V.Transfer := 0.0;
       V.Terrain := (Kind => Plant.Washboard, Start => 10.0, Length => 30.0, Depth => 0.6, Wavelength => 0.8);
       V.Position := 10.2;
