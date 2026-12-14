@@ -147,6 +147,18 @@ package Antilock.Channel with Pure, SPARK_Mode is
             --  decides it.
             and then S.Current = Next_Phase (S'Old.Current, C.Enabled, S.Accel, S.Slip,
                                              Saturating_Add (S'Old.Time_In_Phase, P.Loop_Period_us),
-                                             S'Old.Release_Budget, C.Thresholds, P);
+                                             S'Old.Release_Budget, C.Thresholds, P)
+            --  Its release window counts each step and starts again at
+            --  Release_Window_us with a full budget. Within a window a release
+            --  step alone draws on that budget.
+            and then S.Window_Elapsed
+                     = (if Saturating_Add (S'Old.Window_Elapsed, P.Loop_Period_us) >= P.Release_Window_us
+                        then 0
+                        else Saturating_Add (S'Old.Window_Elapsed, P.Loop_Period_us))
+            and then S.Release_Budget
+                     = (if Saturating_Add (S'Old.Window_Elapsed, P.Loop_Period_us) >= P.Release_Window_us
+                        then P.Release_Budget_us
+                        elsif S.Current = Release then S'Old.Release_Budget - P.Loop_Period_us
+                        else S'Old.Release_Budget);
 
 end Antilock.Channel;
