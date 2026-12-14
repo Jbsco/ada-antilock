@@ -40,10 +40,10 @@ Units: mm, mm/s, mm/s2 (forward positive), kPa, us, mV.
 | `loop_period_us` | 1 000 .. 20 000 | 5 000 | Period at which the board calls `Step` |
 | `speed_floor` | 500 .. 10 000 | 1 500 | No intervention below this reference speed |
 | `max_vehicle_decel` | 2 000 .. 20 000 | 12 000 | Cap on the measured deceleration the reference ramp follows |
-| `decel_margin` | 0 .. 5 000 | 1 000 | Added to the measured deceleration in the ramp |
+| `decel_margin` | 0 .. 5 000 | 200 | Added to the measured deceleration in the ramp |
 | `release_pulse_us` | 1 000 .. 50 000 | 8 000 | Length of one outlet pulse |
 | `hold_max_us` | 10 000 .. 1 000 000 | 150 000 | A hold without release or recovery ends in build after this, while slip is under the release threshold |
-| `build_pulse_first_us` | 1 000 .. 100 000 | 20 000 | First inlet pulse of a build |
+| `build_pulse_first_us` | 1 000 .. 100 000 | 10 000 | First inlet pulse of a build |
 | `build_pulse_us` | 1 000 .. 50 000 | 5 000 | Later inlet pulses of a build |
 | `build_pause_us` | 1 000 .. 100 000 | 20 000 | Pause between inlet pulses of a build |
 | `build_max_us` | 10 000 .. 5 000 000 | 500 000 | A build without a new hold ends passive after this |
