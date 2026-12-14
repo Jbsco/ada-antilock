@@ -43,6 +43,7 @@ package Plant is
    --  a two-piston front caliper and a single-piston rear caliper on
    --  280 mm rotors with a pad friction of 0.4. A CG_Height of zero gives no
    --  pitch load transfer. Transfer is load moved from rear axle to front.
+   --  Accel_Gain scales the accelerometer's reading, and one is a true sensor.
    type Vehicle is record
       Mass        : Float := 1_800.0;
       Radius      : Float := 0.393;
@@ -56,6 +57,7 @@ package Plant is
       CG_Height   : Float := 0.0;
       Wheelbase   : Float := 2.65;
       Tau_Pitch   : Float := 0.1;
+      Accel_Gain  : Float := 1.0;
       Terrain     : Profile;
       Transfer    : Float := 0.0;
       Speed       : Float := 0.0;

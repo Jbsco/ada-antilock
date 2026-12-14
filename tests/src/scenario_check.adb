@@ -60,6 +60,8 @@ procedure Scenario_Check is
       Lost_Pressure    : Natural := 0;
       Low_Fraction     : Float := 1.0;
       High_Fraction    : Float := 1.0;
+      Peak_Decel       : Float := 0.0;
+      Peak_Reading     : Float := 0.0;
    end record;
 
    function Image (F : Float; Decimals : Natural) return String is
@@ -84,7 +86,13 @@ procedure Scenario_Check is
       end;
    end Image;
 
-   function Run (Name : String; Roads : Plant.Surfaces; Map : Map_Index; Load : Load_Case) return Result is
+   function Run
+     (Name       : String;
+      Roads      : Plant.Surfaces;
+      Map        : Map_Index;
+      Load       : Load_Case;
+      Accel_Gain : Float := 1.0) return Result
+   is
       type Crest_Phase is (Before, Over, Spinning, Building, Recovered);
       Steps_Per_Loop : constant Positive := Positive (Float (P.Loop_Period_us) / (Plant_Dt * 1.0E6));
       V              : Plant.Vehicle;
@@ -108,6 +116,7 @@ procedure Scenario_Check is
       V.Teeth := Float (P.Teeth);
       V.CG_Height := Load.CG_Height;
       V.Terrain := Load.Terrain;
+      V.Accel_Gain := Accel_Gain;
       Plant.Init (V, Initial_Speed, Roads);
       Init (S, P);
       Create (Trace, Out_File, "out/" & Name & ".csv");
@@ -125,6 +134,8 @@ procedure Scenario_Check is
                I.Wheels (W) := Plant.Sample_Of (V, W);
             end loop;
             I.Longitudinal_Accel := Plant.Longitudinal_Accel (V);
+            R.Peak_Decel := Float'Max (R.Peak_Decel, -V.Accel);
+            R.Peak_Reading := Float'Max (R.Peak_Reading, -Float (I.Longitudinal_Accel) / 1_000.0);
             I.Pedal_Pressure := Pressure (Float'Min (Master, Float (Pressure'Last)));
             I.Pedal_Switch := Master > Switch_On;
             I.Map := Map;
@@ -244,10 +255,11 @@ procedure Scenario_Check is
       Distance_Ratio : Float;
       Lock_Limit     : Float;
       Load           : Load_Case := Level_Road;
-      Restore_Limit  : Float := 0.0)
+      Restore_Limit  : Float := 0.0;
+      Accel_Gain     : Float := 1.0)
    is
-      With_Abs : constant Result := Run (Name & "-abs", Roads, 6, Load);
-      Without  : constant Result := Run (Name & "-off", Roads, Off_Position, Load);
+      With_Abs : constant Result := Run (Name & "-abs", Roads, 6, Load, Accel_Gain);
+      Without  : constant Result := Run (Name & "-off", Roads, Off_Position, Load, Accel_Gain);
    begin
       Put_Line (Name & ": abs " & Image (With_Abs.Distance, 1) & " m, lock " & Image (With_Abs.Max_Lock, 2) &
                 " s, " & Natural'Image (With_Abs.Release_Steps) & " release steps; off " &
@@ -260,6 +272,8 @@ procedure Scenario_Check is
              Name & ": a wheel locked for " & Image (With_Abs.Max_Lock, 2) & " s with ABS");
       Check (With_Abs.Distance <= Distance_Ratio * Without.Distance,
              Name & ": ABS stopping distance exceeds " & Image (Distance_Ratio, 2) & " times the locked distance");
+      Check (Near (With_Abs.Peak_Reading, Accel_Gain * With_Abs.Peak_Decel),
+             Name & ": accelerometer reading does not follow its gain");
       Has_Run (Load.Terrain.Kind) := True;
       case Load.Terrain.Kind is
          when Plant.Level =>
@@ -388,12 +402,25 @@ procedure Scenario_Check is
       Check (Near (Locked_Decel, 0.4 * Level), "load: tire force follows a washboard trough");
    end Load_Check;
 
+   --  Checks the accelerometer reading of the plant model against its gain.
+   procedure Sensor_Check is
+      V : Plant.Vehicle;
+   begin
+      V.Accel := -6.0;
+      Check (Plant.Longitudinal_Accel (V) = -6_000, "sensor: accelerometer reads vehicle acceleration");
+      V.Accel_Gain := 0.5;
+      Check (Plant.Longitudinal_Accel (V) = -3_000, "sensor: accelerometer gain scales its reading");
+      V.Accel_Gain := 0.0;
+      Check (Plant.Longitudinal_Accel (V) = 0, "sensor: accelerometer with no gain reads zero");
+   end Sensor_Check;
+
    --  Center of gravity height in load scenarios, m.
    Raised_CG : constant Float := 0.65;
 
 begin
    Ada.Directories.Create_Path ("out");
    Load_Check;
+   Sensor_Check;
    Surface_Pair ("dry", (others => Plant.Dry_Asphalt), 1.15, 0.3);
    Surface_Pair ("wet", (others => Plant.Wet_Asphalt), 1.15, 0.3);
    Surface_Pair ("snow", (others => Plant.Snow), 1.30, 0.6);

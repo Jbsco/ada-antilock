@@ -167,7 +167,7 @@ package body Plant is
       use Antilock.Units;
       Bound : constant Float := Float (Acceleration'Last);
    begin
-      return Acceleration (Float'Max (-Bound, Float'Min (Bound, V.Accel * 1_000.0)));
+      return Acceleration (Float'Max (-Bound, Float'Min (Bound, V.Accel_Gain * V.Accel * 1_000.0)));
    end Longitudinal_Accel;
 
    -----------------
