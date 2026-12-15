@@ -18,6 +18,7 @@ Every claim is a postcondition in `core/src`, proved by GNATprove at level 2 wit
 | A release pulse is bounded in time | `Antilock.Channel.Step`, `(if S.Current = Release then S.Time_In_Phase < P.Release_Pulse_us)` | Phase timer advances before the transition check, and that check leaves the release phase at the pulse length |
 | No outlet opens on an exhausted budget, and a release step spends one loop period of it unless its window starts again at that step | `Antilock.Channel.Step`, budget clause | Release is entered and kept only with at least one period of budget left, and that period is subtracted after the transition |
 | The phase timer counts loop periods since its phase began | `Antilock.Channel.Step`, timer clause | Timer advances once at the start of every step, and each change of phase clears it |
+| A build opens its inlet for a first pulse, then, while that build goes on, closes it for each pause and opens it for each later pulse | `Antilock.Channel.Step`, two build pulse clauses and `Pulse_Over` | Entry to build sets an open first pulse. Each later step of a build counts its pulse timer and turns the inlet once that timer reaches the length of its pulse or pause. Each pulse and pause then lasts its set length rounded up to a whole loop period, which follows by a count of steps (D7) |
 | A hold is bounded in time unless its wheel re-accelerates | `Antilock.Channel.Step`, `(if S.Current = Hold then S.Time_In_Phase < P.Hold_Max_us or else S.Accel >= C.Thresholds.Reaccel_Threshold)` | Hold ends at `Hold_Max_us`, in release or in build, unless its wheel re-accelerates. That check runs once per step, after those for recovery, re-acceleration and release, so a hold lasts under `Hold_Max_us` plus one loop period |
 | A hold of an enabled channel ends in release or in build | `Antilock.Channel.Step`, `(if C.Enabled and then S'Old.Current = Hold then S.Current /= Passive)` | Hold has no transition to passive while its channel is enabled. With the budget clause, a hold on a spent budget ends in build |
 | A build of an enabled channel enters hold on wheel deceleration past the threshold, or on slip past the release threshold with a release step left in the budget, and for no other cause | `Antilock.Channel.Step`, build clause, an equality | Build tests those two conditions first in every step, on deceleration and slip computed in that step and on the budget left before it |
@@ -90,12 +91,16 @@ to provide:
   `Antilock.Channel.Step` with it. Its agreement with D7, D12 and D19 is tested and not
   proved. The scenario checker's sweep compares it with a second statement of those
   entries, over slip, speed change, budget and window time values at their thresholds and
-  range ends, enabled and disabled (D19).
-- Pulses of a build have no clause. Scenario runs exercise them.
+  range ends, enabled and disabled, and from drawn states (D19).
 - How long a pump request lasts after a release is not proved. Each step's run-on time and
   request are proved, and that duration follows by a count of steps (D11). The scenario
   checker's sweep compares each step's run-on time and request with D11's rule, from four
   start run-on times and from a full one in release.
+- How long a build's pulse or pause lasts, while that build goes on, is not proved. Each
+  step's inlet state, pulse length and pulse time are proved, and that duration, its set
+  length rounded up to a whole loop period, follows by a count of steps (D7). The scenario
+  checker's whole builds and its sweep compare pulse state with D7's pulses at several
+  loop periods and start states (D7, D19).
 - D12's bound of twice the budget over a sliding window is not proved. Each step's window
   count, refill and draw are proved, as is `Init`'s full budget, and that bound follows by
   a count of steps.
