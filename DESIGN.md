@@ -612,3 +612,10 @@ Both checks step from a hold on a spent budget. One step before its end a spent 
 stays spent, and its last step refills it. A refill one step early there, made to body and
 contract together, would pass every other check, since the example vehicle's window is a
 whole number of loop periods.
+
+Amended 2026-12-15: `Next_Phase` is a ghost function, and Step's postcondition is its only
+use. A call of it from code that is neither ghost nor a contract fails a gate. GNATprove
+rejects one in a body under `core/`, which GNAT 14.2.0 of Alire's `gnat_native` 14.2.1
+compiles with `-gnata` and rejects without. GNAT rejects one in a spec under `core/` and in
+the tests crate. The core project builds with `-gnata`, so `Next_Phase` and the
+postcondition that calls it run in every build with that project's switches.
