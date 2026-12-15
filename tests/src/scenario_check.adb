@@ -528,6 +528,22 @@ procedure Scenario_Check is
          return S;
       end After;
 
+      --  State one step after a hold on a spent budget, at window time Window
+      --  of a release window that lasts Length.
+      function After_Window (Window : Microseconds; Length : Microseconds) return Channel.State is
+         Q : Antilock.Parameters.Set := P;
+         S : Channel.State :=
+           (Current => Channel.Hold, Wheel_Speed => Reference, Window_Elapsed => Window, others => <>);
+      begin
+         Q.Release_Window_us := Length;
+         S.Command := Channel.Command_Of (S);
+         Channel.Step (S, Reference, (Enabled => True, Reference => Reference, Thresholds => T), Q);
+         return S;
+      end After_Window;
+
+      --  Release window one microsecond past a multiple of the loop period.
+      Off_Grid : constant Microseconds := P.Release_Window_us / Dt * Dt + 1;
+
       --  Phase that D7, D12 and D19 give an enabled channel one step after
       --  phase From. Time counts that step, and Budget is what the step before
       --  left.
@@ -748,6 +764,12 @@ procedure Scenario_Check is
       Check (After (Channel.Passive, 0, 0, Window => P.Release_Window_us - Dt, Enabled => False).Release_Budget
              = P.Release_Budget_us,
              "channel: a disabled channel has its budget again at its window's end");
+      Check (After_Window (Off_Grid - 1 - Dt, Off_Grid).Release_Budget = 0
+             and then After_Window (Off_Grid - 1 - Dt, Off_Grid).Window_Elapsed = Off_Grid - 1,
+             "channel: a window that is no multiple of the loop period keeps a spent budget one step before its end");
+      Check (After_Window (Off_Grid - 1, Off_Grid).Release_Budget = P.Release_Budget_us
+             and then After_Window (Off_Grid - 1, Off_Grid).Window_Elapsed = 0,
+             "channel: a window that is no multiple of the loop period has its budget again at its end");
       Sweep;
    end Channel_Check;
 
