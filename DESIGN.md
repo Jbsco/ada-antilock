@@ -160,6 +160,24 @@ Amended 2026-12-14: D19 removes that exception. A hold lasts under `Hold_Max_us`
 loop period unless its wheel re-accelerates, and a build enters hold for slip only while
 the budget has a release step left.
 
+Amended 2026-12-14: `Step` of `Antilock.Channel` states a build's pulses in its
+postcondition. A build starts with its inlet open for `Build_Pulse_First_us`. While it
+goes on, its inlet closes once a pulse has lasted its own length and opens again after
+`Build_Pause_us`, and each pulse after a pause lasts `Build_Pulse_us`. A pulse or pause
+lasts its length rounded up to a whole loop period. That duration follows from both
+clauses by a count of steps, which is not proved. `Pulse_Over` in `Antilock.Channel`
+states when a pulse or pause has ended.
+
+The scenario checker steps a whole build at loop periods of 5 ms, 1 ms, 3 ms and 4.5 ms
+and compares its inlet with these pulses. Each runs with and without pump run-on and
+budget left, on a wheel at the reference and at the recover slip. At 3 ms and 4.5 ms no
+example length is a whole number of loop periods, and 4.5 ms tells rounding up from
+rounding to nearest.
+
+The checker's sweep reads inlet state, pulse length, pulse time and valve command after
+each step that ends in build (D19). A change made to the body and its contract together
+passes those checks where it differs only at values that no check and no drawn state reads.
+
 ## D8. Reference speed (2026-10-19)
 
 The vehicle reference is the fastest wheel, held up by a ramp when every wheel falls
@@ -542,14 +560,19 @@ range: a standing wheel, a full budget and the largest acceleration of either si
 
 A standing wheel is stepped with speed changes of zero and below alone, since its speed
 before a step cannot be below zero. A wheel that gains speed is stepped up to the highest
-slip that its gain allows: 998 permille at the re-acceleration threshold and just under it,
-997 just past it, and 900 at the largest gain.
+slip that its gain allows. At the example vehicle's loop period that is 998 permille at
+the re-acceleration threshold and just under it, 997 just past it, and 900 at the largest
+gain.
 
 The sweep repeats those steps for each build state that a channel reaches: closed before a
 first build, then open and closed with a first pulse's length and with a later one's. Each
 start state has the valve command of its phase, and the pump request of its phase and
-run-on time. Its stored slip and acceleration are zero, and `Step` replaces both before an
-exit reads them.
+run-on time.
+
+A start state's stored slip is that of its start speed, and its stored acceleration is
+that of its own speed change. A step before it leaves both at the same reference and speed
+change, where its start speed allows such a step. `Step` replaces both before an exit
+reads them.
 
 It starts a hold from each loop period up to `Hold_Max_us` and a build from each up to
 `Build_Max_us`, and it steps a release on both sides of its pulse length. Each phase is
@@ -562,10 +585,50 @@ That sweep checks phase, slip, phase timer, budget and window count. It takes ea
 at a release window's start, at its last step with one step on each side, and at the
 longest window time. Within a window it expects the start budget, less one loop period
 where a step ends in release. A step that ends a window has to leave a full budget and a
-window count of zero. Build pulses are outside it.
+window count of zero.
 
 It also checks pump run-on time and pump request at each step, against D11's rule. A
 release starts from a full run-on time, and each other phase from four run-on times.
+
+After each step that ends in build it checks inlet state, pulse length, pulse time and
+valve command against D7's pulses. A build starts at each start run-on time from each whole
+loop period before its pulse or pause ends: the pulse times a channel reaches. It also
+starts from its length less one loop period, from one microsecond below that, and from the
+longest pulse time.
+
+At 5 ms every example length is whole. For a first pulse and a pause there, the length
+less one loop period and one microsecond below that sit on each side of the step that ends
+it. Each other phase starts from a pulse time equal to its phase time, the one pulse time
+it reaches.
+
+The sweep runs at the example vehicle's loop period, and again at 3 ms and 4.5 ms, where
+no example pulse length is a whole number of loop periods.
+
+At each of those loop periods it then compares one step from each of two million drawn
+states. A fixed sequence, with a seed of its own at each loop period, draws phase, enable,
+build state, slip, speed change, budget, window time, phase time, run-on time and pulse
+time.
+
+Phase, window and pulse times are whole loop periods. One phase time in four lies anywhere
+under the longest time. Each other one is at most one loop period past the times that the
+sweep starts its phase from. Run-on time and three budgets in four are full values less
+whole loop periods, down to zero, and the other budgets lie from zero to two loop periods.
+
+It also draws a stored slip and a stored acceleration for each start state, apart from
+that step's wheel speeds. Half of them lie within two of a threshold or of zero, and half
+anywhere in their ranges. The swept states take both from the step itself, so in the sweep
+drawn states alone set them apart from it.
+
+Values between thresholds then occur together in one start state, which one list of values
+per input does not give. A change made to body and contract together can still pass where
+it differs on only a few in a million of those states.
+
+Each channel check steps at a reference of 10 m/s, from wheel speeds up to 11 m/s, with
+the thresholds of map 6. Each has the example vehicle's hold limit, release pulse, build
+limit, release budget, and its first pulse, pause and later pulse of a build. Those are
+inputs of `Step` too. A change made to body and contract together passes every channel
+check where it differs only at another reference, wheel speed, threshold or one of those
+lengths. Scenario limits alone can then fail it.
 
 The sweep's expected phase is a second statement of the cycle, written in the test from
 speed changes per step. So this sweep compares `Next_Phase` with D7, D12 and this entry at
