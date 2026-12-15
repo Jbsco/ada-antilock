@@ -39,6 +39,10 @@ procedure Scenario_Check is
    --  The longest time a wheel may take to turn again after a crest, s.
    Spin_Up_Limit : constant Float := 0.1;
 
+   --  The shortest time from a wheel's turning again to its restored pressure
+   --  after a crest, s.
+   Restore_Gap_Limit : constant Float := 0.35;
+
    --  A caliper under Released_Pressure gives no braking, kPa. Released_Limit
    --  is the longest time that every caliper may stay there at full pedal, s.
    Released_Pressure : constant Float := 100.0;
@@ -65,6 +69,7 @@ procedure Scenario_Check is
       Fault            : Fault_Kind := None;
       Spin_Up          : Float := 0.0;
       Restore          : Float := 0.0;
+      Restore_Gap      : Float := 0.0;
       Unrestored       : Natural := 0;
       Lost_Pressure    : Natural := 0;
       Low_Fraction     : Float := 1.0;
@@ -116,6 +121,7 @@ procedure Scenario_Check is
       Crest          : array (Wheel_Position) of Crest_Phase := (others => Before);
       Pressure_Before : array (Wheel_Position) of Float := (others => 0.0);
       Reload_Time    : array (Wheel_Position) of Float := (others => 0.0);
+      Turn_Time      : array (Wheel_Position) of Float := (others => 0.0);
       Released_Start : Float := -1.0;
       Trace          : File_Type;
       Step_Count     : Natural := 0;
@@ -208,11 +214,16 @@ procedure Scenario_Check is
                   when Spinning =>
                      if Plant.Wheel_Speed (V, W) >= Turning_Fraction * V.Speed then
                         R.Spin_Up := Float'Max (R.Spin_Up, V.Time - Reload_Time (W));
+                        Turn_Time (W) := V.Time;
                         Crest (W) := Building;
                      end if;
                   when Building =>
                      if Restored (W) then
                         R.Restore := Float'Max (R.Restore, V.Time - Reload_Time (W));
+                        R.Restore_Gap :=
+                          (if (for some X in Wheel_Position => Crest (X) = Recovered)
+                           then Float'Min (R.Restore_Gap, V.Time - Turn_Time (W))
+                           else V.Time - Turn_Time (W));
                         Crest (W) := Recovered;
                      end if;
                   when Recovered =>
@@ -307,7 +318,8 @@ procedure Scenario_Check is
             null;
          when Plant.Crest =>
             Put_Line (Name & ": after the crest, abs wheels turn in " & Image (With_Abs.Spin_Up, 2) &
-                      " s and pressure is back in " & Image (With_Abs.Restore, 2) & " s; off," &
+                      " s and pressure is back in " & Image (With_Abs.Restore, 2) & " s, no sooner than " &
+                      Image (With_Abs.Restore_Gap, 2) & " s after a wheel turns; off," &
                       Natural'Image (Without.Unrestored) & " wheels do not recover");
             Check (Near (With_Abs.Low_Fraction, Load.Terrain.Depth)
                    and then Near (Without.Low_Fraction, Load.Terrain.Depth),
@@ -321,6 +333,9 @@ procedure Scenario_Check is
                    Name & ": a wheel turned " & Image (With_Abs.Spin_Up, 2) & " s after the crest with ABS");
             Check (With_Abs.Restore <= Restore_Limit,
                    Name & ": pressure back " & Image (With_Abs.Restore, 2) & " s after the crest with ABS");
+            Check (With_Abs.Restore_Gap >= Restore_Gap_Limit,
+                   Name & ": pressure back " & Image (With_Abs.Restore_Gap, 2) &
+                   " s after a wheel turns again with ABS");
          when Plant.Washboard =>
             Check (Near (With_Abs.Low_Fraction, 1.0 - Load.Terrain.Depth)
                    and then Near (With_Abs.High_Fraction, 1.0 + Load.Terrain.Depth)
@@ -392,9 +407,17 @@ procedure Scenario_Check is
       V.Position := 10.0 + V.Wheelbase + 0.05;
       Check (Near (Plant.Load_Fraction (V, Rear_Left), 0.1), "load: rear axle one wheelbase behind the front");
       V.Position := 12.95;
-      Check (Near (Plant.Load_Fraction (V, Front_Left), 0.1), "load: front axle short of a crest's end");
+      Check (Near (Plant.Load_Fraction (V, Front_Left), 0.1) and then Near (Plant.Load_Fraction (V, Front_Right), 0.1),
+             "load: front axle short of a crest's end");
       V.Position := 13.05;
-      Check (Near (Plant.Load_Fraction (V, Front_Left), 1.0), "load: front axle past a crest's end");
+      Check (Near (Plant.Load_Fraction (V, Front_Left), 1.0) and then Near (Plant.Load_Fraction (V, Front_Right), 1.0),
+             "load: front axle past a crest's end");
+      V.Position := 12.95 + V.Wheelbase;
+      Check (Near (Plant.Load_Fraction (V, Rear_Left), 0.1) and then Near (Plant.Load_Fraction (V, Rear_Right), 0.1),
+             "load: rear axle short of a crest's end");
+      V.Position := 13.05 + V.Wheelbase;
+      Check (Near (Plant.Load_Fraction (V, Rear_Left), 1.0) and then Near (Plant.Load_Fraction (V, Rear_Right), 1.0),
+             "load: rear axle past a crest's end");
       V.Transfer := 0.0;
       V.Terrain := (Kind => Plant.Washboard, Start => 10.0, Length => 30.0, Depth => 0.6, Wavelength => 0.8);
       V.Position := 10.2;
