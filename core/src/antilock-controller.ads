@@ -87,7 +87,8 @@ package Antilock.Controller with Pure, SPARK_Mode is
             --  Pump runs whenever an outlet is open.
             and then (for all W in Wheel_Position => (if O.Valves (W).Outlet_Open then O.Pump))
             --  An open outlet belongs to a channel in its release phase, within
-            --  its pulse bound, with that channel's slip and budget conditions.
+            --  its pulse bound. Slip and budget conditions of that release are
+            --  in the postcondition of Channel.Step.
             and then (for all W in Wheel_Position =>
                         (if O.Valves (W).Outlet_Open
                          then S.Channels (Source_Of (W, P)).Current = Channel.Release
