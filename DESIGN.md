@@ -575,3 +575,10 @@ channel spends its budget, builds, and releases again when the window refills.
 With a low reading, every wheel reads past the release threshold with none re-accelerating
 for 3.9 s to 5.9 s at a time across the three maps. With a true reading the longest such
 time is 0.58 s, on washboard at map 6, and at most 0.22 s in any other run.
+
+Amended 2026-12-14: direct checks also step a channel with a release window one
+microsecond past a multiple of the loop period. `Parameters.Valid` allows such a window.
+Both checks step from a hold on a spent budget. One step before its end a spent budget
+stays spent, and its last step refills it. A refill one step early there, made to body and
+contract together, would pass every other check, since the example vehicle's window is a
+whole number of loop periods.
