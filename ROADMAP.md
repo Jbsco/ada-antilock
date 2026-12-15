@@ -90,6 +90,19 @@ gates on `main` are green.
   past the release threshold for a set time with none re-accelerating. Another is a check
   of the accelerometer against wheel deceleration while the cycle is passive, which needs
   bench tolerances.
+- What the cycle should do with the pedal applied while a wheel spins. D8's reference
+  follows the fastest wheel, so wheels with grip read slip against it. A probe outside the
+  gate ran the controller with fixed wheel speeds, one at 4.0 m/s beside three at 0.5 m/s.
+  A wheel with grip cycled through hold, release and D19's build pulses for as long as
+  that spin lasted. Phase 7's vehicle speed would remove this if the cycle takes it.
+- How long that cycle should last after a spin ends. In that probe the reference took
+  12.5 s to fall under the speed floor at its ramp's 0.2 m/s², and a wheel with grip kept
+  cycling for that time.
+- Whether a wheel at rest beside a spinning one should latch `Sensor_Dropout`. D10 counts
+  a wheel without edges off the pedal while the reference is at twice the speed floor or
+  more. In that probe one wheel at 3.1 m/s beside a wheel at rest latched the fault after
+  its grace time of 1.0 s, and anti-lock is then off until `Init`. At 2.9 m/s no fault
+  latched.
 - How the plant model should give the controller its acceleration below about 2 m/s.
   Vehicle deceleration alternates from one integration step to the next there, and the one
   sample that the checker takes reads low (D17). A mean over the control period removes

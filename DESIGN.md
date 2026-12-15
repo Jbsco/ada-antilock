@@ -191,6 +191,11 @@ while it lasts, since voltage sags during cranking and recovers. A wheel without
 counted only off the pedal, because a wheel the driver keeps locked stops emitting edges
 too.
 
+Amended 2026-12-14: this rule reads "the vehicle moves" from D8's reference, at twice the
+speed floor or more. That reference follows the fastest wheel, so one spinning wheel
+beside a wheel at rest latches this fault on a vehicle that does not move. `ROADMAP.md`
+has that open question.
+
 ## D11. Pump policy (2026-10-19)
 
 The pump runs while any channel releases, and for `Pump_Run_On_us` after a release, and
