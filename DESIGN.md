@@ -354,6 +354,14 @@ Amended 2026-12-14: D19 bounds the hold that kept brakes released in this entry'
 washboard run. That run now takes 34.7 m with the map on, with 0.17 s of every caliper
 under 100 kPa at full pedal. The plant's acceleration sample is as it was.
 
+Amended 2026-12-14: the checker also bounds recovery from below. Past the crest no
+wheel's caliper is back at 0.9 of its earlier pressure sooner than 0.35 s after that wheel
+turns again. Its shortest such time in this entry's crest run is 0.42 s, at the rear
+wheels and within their pulsed build. Each front caliper is back as its build ends at
+`Build_Max_us`. Like the limits above, 0.35 s is a regression gate, and no prediction for
+a vehicle. `ROADMAP.md` asks whether a build should be faster after a wheel reloads, and
+an answer there moves this limit.
+
 ## D18. Load and drive-train candidates (2026-12-13)
 
 We reviewed proposals for wheel load, unloaded wheels and drive-train state against the
