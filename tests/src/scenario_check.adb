@@ -502,9 +502,10 @@ procedure Scenario_Check is
 
       --  State one step after phase From. Its wheel changes speed by Change
       --  and then reads Slip. Window is the time since its budget was refilled.
-      --  Open and Pulse are its build state. Its valve command and pump request
-      --  are those of its phase, and a release starts with its pump run-on set.
-      --  Enabled is the step's enable input.
+      --  Open and Pulse are its build state. Its valve command is that of its
+      --  phase. A release starts with its pump run-on time set, and Run_On is
+      --  that time for any other phase. Its pump request follows from its phase
+      --  and run-on time. Enabled is the step's enable input.
       function After
         (From    : Channel.Phase;
          Time    : Microseconds;
@@ -514,14 +515,15 @@ procedure Scenario_Check is
          Window  : Microseconds := 0;
          Open    : Boolean := True;
          Pulse   : Microseconds := Dt;
-         Enabled : Boolean := True) return Channel.State
+         Enabled : Boolean := True;
+         Run_On  : Microseconds := 0) return Channel.State
       is
          Wheel : constant Integer := Wheel_At (Slip);
+         Start : constant Microseconds := (if From = Channel.Release then P.Pump_Run_On_us else Run_On);
          S     : Channel.State :=
            (Current => From, Time_In_Phase => Time, Wheel_Speed => Speed (Wheel - Change),
             Release_Budget => Budget, Window_Elapsed => Window, Build_Open => Open, Build_Pulse => Pulse,
-            Pump_Run_On => (if From = Channel.Release then P.Pump_Run_On_us else 0),
-            Pump_Request => From = Channel.Release, others => <>);
+            Pump_Run_On => Start, Pump_Request => From = Channel.Release or else Start > 0, others => <>);
       begin
          S.Command := Channel.Command_Of (S);
          Channel.Step (S, Speed (Wheel), (Enabled => Enabled, Reference => Reference, Thresholds => T), P);
@@ -543,6 +545,59 @@ procedure Scenario_Check is
 
       --  Release window one microsecond past a multiple of the loop period.
       Off_Grid : constant Microseconds := P.Release_Window_us / Dt * Dt + 1;
+
+      --  Steps with a pump request after a release's last step, with a run-on
+      --  time of Run_On, on a wheel that turns at Reference from then on.
+      function Run_On_Steps (Run_On : Microseconds) return Natural is
+         Q     : Antilock.Parameters.Set := P;
+         S     : Channel.State :=
+           (Current => Channel.Release, Wheel_Speed => Reference, Pump_Run_On => Run_On, Pump_Request => True,
+            others => <>);
+         Count : Natural := 0;
+      begin
+         Q.Pump_Run_On_us := Run_On;
+         S.Command := Channel.Command_Of (S);
+         Channel.Step (S, Reference, (Enabled => True, Reference => Reference, Thresholds => T), Q);
+         while S.Pump_Request and then Count < 10_000 loop
+            Count := Count + 1;
+            Channel.Step (S, Reference, (Enabled => True, Reference => Reference, Thresholds => T), Q);
+         end loop;
+         return Count;
+      end Run_On_Steps;
+
+      --  State one step after Init, on a wheel that turns at Reference.
+      function After_Init return Channel.State is
+         S : Channel.State;
+      begin
+         Channel.Init (S, P);
+         Channel.Step (S, Reference, (Enabled => True, Reference => Reference, Thresholds => T), P);
+         return S;
+      end After_Init;
+
+      --  Run-on time after a release step with a run-on time of Run_On.
+      function Release_Run_On (Run_On : Microseconds) return Microseconds is
+         Q : Antilock.Parameters.Set := P;
+         S : Channel.State :=
+           (Current => Channel.Release, Wheel_Speed => Speed (Wheel_At (High_Slip)), Release_Budget => 2 * Dt,
+            others => <>);
+      begin
+         Q.Pump_Run_On_us := Run_On;
+         S.Command := Channel.Command_Of (S);
+         Channel.Step (S, Speed (Wheel_At (High_Slip)), (Enabled => True, Reference => Reference, Thresholds => T), Q);
+         return S.Pump_Run_On;
+      end Release_Run_On;
+
+      --  Run-on time one step after a hold with a run-on time of Run_On, at a
+      --  loop period of Period.
+      function Run_On_After (Run_On : Microseconds; Period : Microseconds) return Microseconds is
+         Q : Antilock.Parameters.Set := P;
+         S : Channel.State := (Current => Channel.Hold, Wheel_Speed => Reference, Pump_Run_On => Run_On, others => <>);
+      begin
+         Q.Loop_Period_us := Period;
+         S.Command := Channel.Command_Of (S);
+         Channel.Step (S, Reference, (Enabled => True, Reference => Reference, Thresholds => T), Q);
+         return S.Pump_Run_On;
+      end Run_On_After;
 
       --  Phase that D7, D12 and D19 give an enabled channel one step after
       --  phase From. Time counts that step, and Budget is what the step before
@@ -594,6 +649,10 @@ procedure Scenario_Check is
       --  period after a release step, and a window time that has not counted
       --  one loop period. At a window's end it reports a budget that is not
       --  full and a window time that is not zero.
+      --
+      --  A phase but release starts with no pump run-on time, one loop period,
+      --  one loop period and a microsecond, and a full run-on time. It reports
+      --  a run-on time or pump request that the run-on rule of D11 does not give.
       procedure Sweep is
          type Slip_List is array (Positive range <>) of Permille;
          type Change_List is array (Positive range <>) of Integer;
@@ -647,14 +706,15 @@ procedure Scenario_Check is
             Budget  : Microseconds;
             Window  : Microseconds;
             Time    : Microseconds;
-            Enabled : Boolean)
+            Enabled : Boolean;
+            Run_On  : Microseconds)
          is
             Time_After   : constant Microseconds :=
               (if Time > Microseconds'Last - Dt then Microseconds'Last else Time + Dt);
             Window_After : constant Microseconds :=
               (if Window > Microseconds'Last - Dt then Microseconds'Last else Window + Dt);
             S            : constant Channel.State :=
-              After (From, Time, Budget, Change, Slip, Window, Build.Open, Build.Pulse, Enabled);
+              After (From, Time, Budget, Change, Slip, Window, Build.Open, Build.Pulse, Enabled, Run_On);
             Want         : constant Channel.Phase :=
               (if Enabled then Next_Phase (From, Slip, Change, Time_After, Budget) else Channel.Passive);
             Want_Time    : constant Microseconds := (if Want = From then Time_After else 0);
@@ -663,9 +723,16 @@ procedure Scenario_Check is
               (if Want = Channel.Release then Microseconds'Min (Budget, Dt) else 0);
             Want_Budget  : constant Microseconds := (if Refill then P.Release_Budget_us else Budget - Spent);
             Want_Window  : constant Microseconds := (if Refill then 0 else Window_After);
+            Start_Run_On : constant Microseconds := (if From = Channel.Release then P.Pump_Run_On_us else Run_On);
+            Want_Run_On  : constant Microseconds :=
+              (if Want = Channel.Release then P.Pump_Run_On_us
+               elsif Start_Run_On > Dt then Start_Run_On - Dt
+               else 0);
+            Want_Pump    : constant Boolean := Want = Channel.Release or else Want_Run_On > 0;
          begin
             if (S.Slip /= Slip or else S.Current /= Want or else S.Time_In_Phase /= Want_Time
-                or else S.Release_Budget /= Want_Budget or else S.Window_Elapsed /= Want_Window)
+                or else S.Release_Budget /= Want_Budget or else S.Window_Elapsed /= Want_Window
+                or else S.Pump_Run_On /= Want_Run_On or else S.Pump_Request /= Want_Pump)
               and then not Found
             then
                Found := True;
@@ -677,9 +744,31 @@ procedure Scenario_Check is
                       & " gives slip" & S.Slip'Image & ", " & S.Current'Image
                       & ", time" & S.Time_In_Phase'Image & ", budget" & S.Release_Budget'Image & " and window"
                       & S.Window_Elapsed'Image & " against " & Want'Image & ", time" & Want_Time'Image
-                      & ", budget" & Want_Budget'Image & " and window" & Want_Window'Image);
+                      & ", budget" & Want_Budget'Image & " and window" & Want_Window'Image
+                      & "; run-on" & Start_Run_On'Image & " gives" & S.Pump_Run_On'Image & " and request "
+                      & S.Pump_Request'Image & " against" & Want_Run_On'Image & " and " & Want_Pump'Image);
             end if;
          end Compare;
+
+         --  Compare from each start run-on time. A release starts full alone.
+         procedure Compare_Each_Run_On
+           (From    : Channel.Phase;
+            Build   : Build_State;
+            Slip    : Permille;
+            Change  : Integer;
+            Budget  : Microseconds;
+            Window  : Microseconds;
+            Time    : Microseconds;
+            Enabled : Boolean)
+         is
+            Run_Ons : constant Time_List := (0, Dt, Dt + 1, P.Pump_Run_On_us);
+         begin
+            for Run_On of Run_Ons loop
+               if From /= Channel.Release or else Run_On = 0 then
+                  Compare (From, Build, Slip, Change, Budget, Window, Time, Enabled, Run_On);
+               end if;
+            end loop;
+         end Compare_Each_Run_On;
       begin
          for Enabled in Boolean loop
             for From in Channel.Phase loop
@@ -691,9 +780,11 @@ procedure Scenario_Check is
                            for Budget of Budgets loop
                               for Window of Windows loop
                                  for Periods in 0 .. Limit (From) / Dt loop
-                                    Compare (From, Build, Slip, Change, Budget, Window, Periods * Dt, Enabled);
+                                    Compare_Each_Run_On
+                                      (From, Build, Slip, Change, Budget, Window, Periods * Dt, Enabled);
                                  end loop;
-                                 Compare (From, Build, Slip, Change, Budget, Window, Microseconds'Last, Enabled);
+                                 Compare_Each_Run_On
+                                   (From, Build, Slip, Change, Budget, Window, Microseconds'Last, Enabled);
                               end loop;
                            end loop;
                         end if;
@@ -747,6 +838,44 @@ procedure Scenario_Check is
              "channel: a release step at its window's end has its budget full");
       Check (After (Channel.Release, 0, 0).Current = Channel.Hold,
              "channel: a release on a spent budget ends in hold");
+      Check (After (Channel.Release, 0, 2 * Dt).Pump_Run_On = P.Pump_Run_On_us,
+             "channel: a release keeps its pump run-on time full");
+      Check (After (Channel.Release, 0, 0).Pump_Run_On = P.Pump_Run_On_us - Dt,
+             "channel: pump run-on time is one loop period less on the step after a release");
+      Check (After (Channel.Release, 0, 0).Pump_Request,
+             "channel: a hold after a release requests the pump");
+      Check (not After (Channel.Hold, 0, 0).Pump_Request,
+             "channel: a hold with no pump run-on time left requests no pump");
+      Check (not After (Channel.Build, 0, 0).Pump_Request,
+             "channel: a build with no pump run-on time left requests no pump");
+      Check (not After (Channel.Passive, 0, 0, Slip => 0).Pump_Request,
+             "channel: a passive step with no pump run-on time left requests no pump");
+      Check (Run_On_Steps (P.Pump_Run_On_us) = Natural ((P.Pump_Run_On_us - 1) / Dt),
+             "channel: a pump request lasts its run-on time less one loop period after a release");
+      Check (Run_On_Steps (P.Pump_Run_On_us + 1) = Natural (P.Pump_Run_On_us / Dt),
+             "channel: a run-on time one microsecond past whole loop periods adds one request step");
+      Check (Run_On_Steps (Dt) = 0,
+             "channel: a run-on time of one loop period ends its request with its release");
+      Check (Run_On_Steps (0) = 0,
+             "channel: no run-on time ends its request with its release");
+      Check (Release_Run_On (P.Pump_Run_On_us + 1) = P.Pump_Run_On_us + 1,
+             "channel: a release step sets its own run-on time");
+      Check (Run_On_After (P.Pump_Run_On_us, 4_000) = P.Pump_Run_On_us - 4_000,
+             "channel: run-on time falls by its own loop period");
+      Check (not After_Init.Pump_Request,
+             "channel: a passive step after Init requests no pump");
+      declare
+         S : Channel.State;
+      begin
+         Channel.Init (S, P);
+         Check (S.Pump_Run_On = 0, "channel: Init leaves no pump run-on time");
+      end;
+      Check (After (Channel.Release, 0, 0, Enabled => False).Pump_Request,
+             "channel: a disabled step requests the pump while run-on time is left");
+      Check (After (Channel.Release, 0, 0, Enabled => False).Pump_Run_On = P.Pump_Run_On_us - Dt,
+             "channel: a disabled step lowers pump run-on time by one loop period");
+      Check (After (Channel.Release, 0, 0, Window => P.Release_Window_us - Dt).Pump_Run_On = P.Pump_Run_On_us - Dt,
+             "channel: a step that ends its release window lowers pump run-on time by one loop period");
       Check (After (Channel.Build, P.Build_Max_us - 2 * Dt, 0).Current = Channel.Build,
              "channel: a build on a spent budget lasts to its limit through slip");
       Check (After (Channel.Build, 0, 0).Command.Inlet_Closed,

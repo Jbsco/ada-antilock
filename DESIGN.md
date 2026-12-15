@@ -202,6 +202,22 @@ The pump runs while any channel releases, and for `Pump_Run_On_us` after a relea
 only while the controller is enabled. A release without the pump fills the low-pressure
 accumulator and the pedal sinks; a pump without a release does nothing but wear.
 
+Amended 2026-12-14: `Step` of `Antilock.Channel` is proved to set a channel's run-on time
+to `Pump_Run_On_us` at each step of a release and to lower it by one loop period at each
+later step, down to zero. `Init` is proved to leave it at zero. `Step` is also proved to
+request the pump while that channel releases or its run-on time is above zero.
+
+After a release's last step the request then lasts `Pump_Run_On_us` less one loop period,
+rounded up to a whole loop period. With a run-on time of one loop period or less it ends
+with that release. That duration follows from both equalities by a count of steps, which
+is not proved.
+
+The scenario checker counts those steps at named run-on times. Its sweep reads run-on time
+and pump request at each step it takes. It starts a release from a full run-on time, and
+each other phase from four run-on times. Direct checks read them at other named parameter
+values. A change made to the body and its contract together passes those checks where it
+differs only at other values.
+
 ## D12. Release budget (2026-10-19)
 
 Each channel may release for `Release_Budget_us` within each fixed window of
@@ -521,8 +537,9 @@ slip that its gain allows: 998 permille at the re-acceleration threshold and jus
 
 The sweep repeats those steps for each build state that a channel reaches: closed before a
 first build, then open and closed with a first pulse's length and with a later one's. Each
-start state has the valve command and pump request of its phase. Its stored slip and
-acceleration are zero, and `Step` replaces both before an exit reads them.
+start state has the valve command of its phase, and the pump request of its phase and
+run-on time. Its stored slip and acceleration are zero, and `Step` replaces both before an
+exit reads them.
 
 It starts a hold from each loop period up to `Hold_Max_us` and a build from each up to
 `Build_Max_us`, and it steps a release on both sides of its pulse length. Each phase is
@@ -535,12 +552,15 @@ That sweep checks phase, slip, phase timer, budget and window count. It takes ea
 at a release window's start, at its last step with one step on each side, and at the
 longest window time. Within a window it expects the start budget, less one loop period
 where a step ends in release. A step that ends a window has to leave a full budget and a
-window count of zero. Build pulses and pump run-on time are outside it.
+window count of zero. Build pulses are outside it.
 
-Its expected phase is a second statement of the cycle, written in the test from speed
-changes per step. So this sweep compares `Next_Phase` with D7, D12 and this entry at each
-value it steps. A change made to body and contract together could pass it between two of
-those values. A change to the body's next phase, budget or window count alone fails the
+It also checks pump run-on time and pump request at each step, against D11's rule. A
+release starts from a full run-on time, and each other phase from four run-on times.
+
+The sweep's expected phase is a second statement of the cycle, written in the test from
+speed changes per step. So this sweep compares `Next_Phase` with D7, D12 and this entry at
+each value it steps. A change made to body and contract together could pass it between two
+of those values. A change to the body's next phase, budget or window count alone fails the
 proof, for any field or value it reads.
 
 The scenario checker now limits time with every caliper under 100 kPa at full pedal to
