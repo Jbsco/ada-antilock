@@ -153,7 +153,8 @@ D2 is amended.
   are a regression gate for the cycle, not a prediction for a vehicle (`DESIGN.md` D13).
 - Direct checks in the scenario gate step one channel from a set state, once for each way
   out of a hold and a build of an enabled channel. They step a disabled channel on a spent
-  budget, within its release window and at its end. A sweep steps it from each phase over
+  budget, within its release window and at its end. They also step a channel whose release
+  window is no multiple of its loop period. A sweep steps one channel from each phase over
   slip, speed change, budget and window time values at their thresholds and range ends,
   enabled and disabled (`DESIGN.md` D19).
 - `style.do` fails on a compile warning, on markdown the local viewer would not render, on
