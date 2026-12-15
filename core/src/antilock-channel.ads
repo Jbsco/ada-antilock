@@ -91,7 +91,8 @@ package Antilock.Channel with Pure, SPARK_Mode is
                       or else (Slip >= T.Slip_Release and then Budget >= P.Loop_Period_us)
                     then Hold
                     elsif Time >= P.Build_Max_us then Passive
-                    else Build)));
+                    else Build)))
+   with Ghost;
 
    procedure Init (S : out State; P : Parameters.Set)
      with Post => S.Current = Passive and then S.Command = Passive_Command
