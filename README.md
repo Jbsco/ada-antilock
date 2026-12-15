@@ -154,9 +154,12 @@ D2 is amended.
 - Direct checks in the scenario gate step one channel from a set state, once for each way
   out of a hold and a build of an enabled channel. They step a disabled channel on a spent
   budget, within its release window and at its end. They also step a channel whose release
-  window is no multiple of its loop period. A sweep steps one channel from each phase over
-  slip, speed change, budget and window time values at their thresholds and range ends,
-  enabled and disabled (`DESIGN.md` D19).
+  window is no multiple of its loop period.
+- Sweep of one channel steps it from each phase over slip, speed change, budget and window
+  time values at their thresholds and range ends, enabled and disabled (`DESIGN.md` D19). It
+  also reads pump run-on time and pump request at each step it takes (`DESIGN.md` D11).
+- Direct checks of pump run-on read it after `Init` and after one step at named run-on times
+  and loop periods, and count request steps after a release (`DESIGN.md` D11).
 - Direct checks of one reference update and its largest drop read named inputs
   (`DESIGN.md` D8).
 - `style.do` fails on a compile warning, on markdown the local viewer would not render, on
