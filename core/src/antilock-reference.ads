@@ -28,7 +28,8 @@ package Antilock.Reference with Pure, SPARK_Mode is
    --  Speed'Last.
    function Max_Drop (Measured : Acceleration; P : Parameters.Set) return Speed is
      (if Exact_Drop (Measured, P) > Wide (Speed'Last) then Speed'Last
-      else Speed (Exact_Drop (Measured, P)));
+      else Speed (Exact_Drop (Measured, P)))
+     with Post => Wide (Max_Drop'Result) = Wide'Min (Exact_Drop (Measured, P), Wide (Speed'Last));
 
    --  The reference for this step: the fastest wheel, or the previous
    --  reference less the maximum drop when every wheel fell below that.

@@ -1,5 +1,3 @@
-with Antilock.Wheel;
-
 package body Antilock.Channel with SPARK_Mode is
 
    -----------
@@ -91,7 +89,7 @@ package body Antilock.Channel with SPARK_Mode is
                   null;
                elsif S.Slip >= C.Thresholds.Slip_Release and then S.Release_Budget >= Dt then
                   Enter (S, Release);
-               elsif S.Time_In_Phase >= P.Hold_Max_us and then S.Slip < C.Thresholds.Slip_Release then
+               elsif S.Time_In_Phase >= P.Hold_Max_us then
                   Enter_Build (S, P);
                end if;
             when Release =>
@@ -104,7 +102,7 @@ package body Antilock.Channel with SPARK_Mode is
                end if;
             when Build =>
                if S.Accel <= -C.Thresholds.Decel_Threshold
-                 or else S.Slip >= C.Thresholds.Slip_Release
+                 or else (S.Slip >= C.Thresholds.Slip_Release and then S.Release_Budget >= Dt)
                then
                   Enter (S, Hold);
                elsif S.Time_In_Phase >= P.Build_Max_us then

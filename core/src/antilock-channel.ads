@@ -4,10 +4,11 @@
 --  Release opens the outlet in bounded pulses while the wheel slips past
 --  the release threshold without re-accelerating and the release budget
 --  lasts. Build pulses the inlet open again once the slip falls to the
---  recover threshold, a long pulse first and short ones after, until the
---  wheel decelerates past the threshold again.
+--  recover threshold or the hold reaches its limit, a long pulse first and
+--  short ones after, until the wheel decelerates past the threshold again.
 with Antilock.Units; use Antilock.Units;
 with Antilock.Parameters;
+with Antilock.Wheel;
 
 package Antilock.Channel with Pure, SPARK_Mode is
 
@@ -53,6 +54,41 @@ package Antilock.Channel with Pure, SPARK_Mode is
      (Inlet_Closed => S.Current in Hold | Release or else (S.Current = Build and then not S.Build_Open),
       Outlet_Open  => S.Current = Release);
 
+   --  Phase after one step from phase From. Time is its phase timer with that
+   --  step counted, and Budget its release budget before it.
+   function Next_Phase
+     (From    : Phase;
+      Enabled : Boolean;
+      Accel   : Acceleration;
+      Slip    : Permille;
+      Time    : Microseconds;
+      Budget  : Microseconds;
+      T       : Parameters.Thresholds;
+      P       : Parameters.Set) return Phase
+   is (if not Enabled then Passive
+       else (case From is
+                when Passive =>
+                   (if Accel <= -T.Decel_Threshold or else Slip >= T.Slip_Release then Hold else Passive),
+                when Hold    =>
+                   (if Slip <= T.Slip_Recover then Build
+                    elsif Accel >= T.Reaccel_Threshold then Hold
+                    elsif Slip >= T.Slip_Release and then Budget >= P.Loop_Period_us then Release
+                    elsif Time >= P.Hold_Max_us then Build
+                    else Hold),
+                when Release =>
+                   (if Time >= P.Release_Pulse_us
+                      or else Accel >= T.Reaccel_Threshold
+                      or else Slip < T.Slip_Release
+                      or else Budget < P.Loop_Period_us
+                    then Hold
+                    else Release),
+                when Build   =>
+                   (if Accel <= -T.Decel_Threshold
+                      or else (Slip >= T.Slip_Release and then Budget >= P.Loop_Period_us)
+                    then Hold
+                    elsif Time >= P.Build_Max_us then Passive
+                    else Build)));
+
    procedure Init (S : out State; P : Parameters.Set)
      with Post => S.Current = Passive and then S.Command = Passive_Command
                   and then not S.Pump_Request and then S.Release_Budget = P.Release_Budget_us;
@@ -78,6 +114,51 @@ package Antilock.Channel with Pure, SPARK_Mode is
             and then (if S.Current = Release and then S'Old.Current /= Release
                       then S.Slip >= C.Thresholds.Slip_Release)
             --  The pump is requested whenever the outlet is open.
-            and then (if S.Current = Release then S.Pump_Request);
+            and then (if S.Current = Release then S.Pump_Request)
+            --  Phase timer counts loop periods since its phase began.
+            and then S.Time_In_Phase = (if S.Current = S'Old.Current
+                                        then Saturating_Add (S'Old.Time_In_Phase, P.Loop_Period_us)
+                                        else 0)
+            --  A hold lasts under Hold_Max_us plus one loop period unless its
+            --  wheel re-accelerates.
+            and then (if S.Current = Hold
+                      then S.Time_In_Phase < P.Hold_Max_us or else S.Accel >= C.Thresholds.Reaccel_Threshold)
+            --  A hold of an enabled channel ends in release or in build.
+            and then (if C.Enabled and then S'Old.Current = Hold then S.Current /= Passive)
+            --  A build of an enabled channel enters hold when its wheel decelerates
+            --  past the threshold, or slips past the release threshold with a release
+            --  step left in its budget, and for no other cause.
+            and then (if C.Enabled and then S'Old.Current = Build
+                      then (S.Current = Hold)
+                           = (S.Accel <= -C.Thresholds.Decel_Threshold
+                              or else (S.Slip >= C.Thresholds.Slip_Release
+                                       and then S'Old.Release_Budget >= P.Loop_Period_us)))
+            --  A build that stays out of hold goes passive at Build_Max_us and builds
+            --  on until then.
+            and then (if C.Enabled and then S'Old.Current = Build and then S.Current /= Hold
+                      then S.Current = (if Saturating_Add (S'Old.Time_In_Phase, P.Loop_Period_us)
+                                           >= P.Build_Max_us
+                                        then Passive else Build))
+            --  Stored speed, acceleration and slip are those of the new wheel speed.
+            and then S.Wheel_Speed = New_Speed
+            and then S.Accel = Wheel.Acceleration_Of (S'Old.Wheel_Speed, New_Speed, P.Loop_Period_us)
+            and then S.Slip = Wheel.Slip_Of (New_Speed, C.Reference)
+            --  Its next phase is Next_Phase of those values, so no other field
+            --  decides it.
+            and then S.Current = Next_Phase (S'Old.Current, C.Enabled, S.Accel, S.Slip,
+                                             Saturating_Add (S'Old.Time_In_Phase, P.Loop_Period_us),
+                                             S'Old.Release_Budget, C.Thresholds, P)
+            --  Its release window counts each step and starts again at
+            --  Release_Window_us with a full budget. Within a window a release
+            --  step alone draws on that budget.
+            and then S.Window_Elapsed
+                     = (if Saturating_Add (S'Old.Window_Elapsed, P.Loop_Period_us) >= P.Release_Window_us
+                        then 0
+                        else Saturating_Add (S'Old.Window_Elapsed, P.Loop_Period_us))
+            and then S.Release_Budget
+                     = (if Saturating_Add (S'Old.Window_Elapsed, P.Loop_Period_us) >= P.Release_Window_us
+                        then P.Release_Budget_us
+                        elsif S.Current = Release then S'Old.Release_Budget - P.Loop_Period_us
+                        else S'Old.Release_Budget);
 
 end Antilock.Channel;

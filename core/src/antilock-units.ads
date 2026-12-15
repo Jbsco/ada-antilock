@@ -30,6 +30,9 @@ package Antilock.Units with Pure, SPARK_Mode is
 
    --  A duration sum that saturates at the type's bound.
    function Saturating_Add (A, B : Microseconds) return Microseconds is
-     (if A > Microseconds'Last - B then Microseconds'Last else A + B);
+     (if A > Microseconds'Last - B then Microseconds'Last else A + B)
+     with Post => Long_Long_Integer (Saturating_Add'Result)
+                  = Long_Long_Integer'Min (Long_Long_Integer (A) + Long_Long_Integer (B),
+                                           Long_Long_Integer (Microseconds'Last));
 
 end Antilock.Units;

@@ -82,14 +82,14 @@ gates on `main` are green.
   first.
 - Whether the deceleration trigger of D7 should act where the brakes cannot lock a wheel,
   or where load swings. With pitch transfer on dry asphalt it puts a front channel in hold
-  at 1.9 % slip (D17), and on washboard the stop is about 5.2 m longer with the map on.
+  at 1.9 % slip (D17), and on washboard the stop is about 3.4 m longer with the map on.
   D18 has the runs without that trigger.
-- What should return pressure when slip reads past the release threshold on wheels that do
-  not slip. D12 expected the budget to do it. Near its end, the washboard run of D17 has
-  1.9 s of released brakes below 1.2 m/s, with every wheel at one speed below the
-  reference. Each channel stays in hold between release pulses there until the reference
-  reaches the speed floor. A time bound on that hold is one candidate, and a check of the
-  reference against wheels that turn steadily at one speed is another.
+- What should find a reference that no wheel supports. D19 bounds a hold whose wheel does
+  not re-accelerate, and an accelerometer that reads low still gives a dry stop of 55 m to
+  120 m against about 30 m, with no fault. One candidate is a fault when every wheel reads
+  past the release threshold for a set time with none re-accelerating. Another is a check
+  of the accelerometer against wheel deceleration while the cycle is passive, which needs
+  bench tolerances.
 - How the plant model should give the controller its acceleration below about 2 m/s.
   Vehicle deceleration alternates from one integration step to the next there, and the one
   sample that the checker takes reads low (D17). A mean over the control period removes
