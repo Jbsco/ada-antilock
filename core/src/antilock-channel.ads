@@ -53,6 +53,12 @@ package Antilock.Channel with Pure, SPARK_Mode is
       Pump_Request   : Boolean := False;
    end record;
 
+   --  Whether an open pulse of a build, or a pause between two, has ended.
+   --  Time counts this step, and Pulse is that open pulse's length.
+   function Pulse_Over
+     (Open : Boolean; Time : Microseconds; Pulse : Microseconds; P : Parameters.Set) return Boolean
+   is (Time >= (if Open then Pulse else P.Build_Pause_us));
+
    --  Valve command that a phase implies.
    function Command_Of (S : State) return Valve_Command is
      (Inlet_Closed => S.Current in Hold | Release or else (S.Current = Build and then not S.Build_Open),
@@ -173,6 +179,26 @@ package Antilock.Channel with Pure, SPARK_Mode is
                                       elsif S'Old.Pump_Run_On > P.Loop_Period_us
                                       then S'Old.Pump_Run_On - P.Loop_Period_us
                                       else 0)
-            and then S.Pump_Request = (S.Current = Release or else S.Pump_Run_On > 0);
+            and then S.Pump_Request = (S.Current = Release or else S.Pump_Run_On > 0)
+            --  A build starts with its inlet open for a first pulse.
+            and then (if S.Current = Build and then S'Old.Current /= Build
+                      then S.Build_Open
+                           and then S.Build_Pulse = P.Build_Pulse_First_us
+                           and then S.Pulse_Elapsed = 0)
+            --  A build that goes on opens and closes its inlet by turns. A pulse
+            --  lasts its own length, a pause lasts Build_Pause_us, each rounded up
+            --  to a whole loop period, and each pulse after a pause has
+            --  Build_Pulse_us.
+            and then (if S.Current = Build and then S'Old.Current = Build
+                      then S.Build_Open
+                           = (S'Old.Build_Open
+                              /= Pulse_Over (S'Old.Build_Open, Saturating_Add (S'Old.Pulse_Elapsed, P.Loop_Period_us),
+                                             S'Old.Build_Pulse, P))
+                           and then S.Build_Pulse
+                                    = (if S.Build_Open and then not S'Old.Build_Open then P.Build_Pulse_us
+                                       else S'Old.Build_Pulse)
+                           and then S.Pulse_Elapsed
+                                    = (if S.Build_Open /= S'Old.Build_Open then 0
+                                       else Saturating_Add (S'Old.Pulse_Elapsed, P.Loop_Period_us)));
 
 end Antilock.Channel;
