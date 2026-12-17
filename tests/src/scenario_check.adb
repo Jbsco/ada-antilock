@@ -11,6 +11,7 @@ with Antilock.Controller; use Antilock.Controller;
 with Antilock.Parameters;
 with Antilock.Reference;
 with Antilock.Vehicle;
+with Interfaces;
 with Plant;
 
 procedure Scenario_Check is
@@ -705,6 +706,9 @@ procedure Scenario_Check is
       --  pulse time it reaches.
       --  After a step that ends in build it reports an inlet state, pulse
       --  length or pulse time that the pulses of D7 do not give.
+      --
+      --  It then compares one step from each of two million drawn states in
+      --  the same way, so that values between thresholds occur together.
       procedure Sweep is
          type Slip_List is array (Positive range <>) of Permille;
          type Change_List is array (Positive range <>) of Integer;
@@ -746,6 +750,7 @@ procedure Scenario_Check is
             (Open => True, Pulse => P.Build_Pulse_First_us), (Open => False, Pulse => P.Build_Pulse_First_us),
             (Open => True, Pulse => P.Build_Pulse_us), (Open => False, Pulse => P.Build_Pulse_us));
          Found   : Boolean := False;
+         Drawn   : Natural := 0;
 
          function Signed (Value : Integer) return String is
            (if Value < 0 then " " & Value'Image else Value'Image);
@@ -819,7 +824,8 @@ procedure Scenario_Check is
                          then "; pulse time" & Elapsed'Image & " gives inlet open " & S.Build_Open'Image & ", pulse"
                               & S.Build_Pulse'Image & " and pulse time" & S.Pulse_Elapsed'Image & " against "
                               & Want_Open'Image & "," & Want_Pulse'Image & " and" & Want_Elapsed'Image
-                         else ""));
+                         else "")
+                      & (if Drawn > 0 then "; drawn state" & Drawn'Image else ""));
             end if;
          end Compare;
 
@@ -856,6 +862,61 @@ procedure Scenario_Check is
                end if;
             end loop;
          end Compare_Each_Run_On;
+
+         --  Compares one step from each of Count states that a fixed sequence
+         --  draws. Phase time, window time and a build's pulse time are whole
+         --  loop periods. Run-on time and budget are full values less whole loop
+         --  periods. Half of the speed changes lie around both acceleration
+         --  thresholds, and a quarter of the budgets around one loop period.
+         procedure Compare_Drawn (Count : Positive) is
+            use type Interfaces.Unsigned_64;
+
+            Seed : Interfaces.Unsigned_64 := 16#9E37_79B9_7F4A_7C15#;
+
+            --  Next value of the sequence, from 0 to Bound.
+            function Draw (Bound : Natural) return Natural is
+            begin
+               Seed := Seed * 6_364_136_223_846_793_005 + 1_442_695_040_888_963_407;
+               return Natural (Interfaces.Shift_Right (Seed, 33) mod Interfaces.Unsigned_64 (Bound + 1));
+            end Draw;
+
+            --  Whole loop periods in Length, drawn from none to one past it.
+            function Periods_In (Length : Microseconds) return Microseconds is
+              (Microseconds (Draw (Natural (Length / Dt) + 1)) * Dt);
+         begin
+            for Sample in 1 .. Count loop
+               declare
+                  From    : constant Channel.Phase := Channel.Phase'Val (Draw (3));
+                  Enabled : constant Boolean := Draw (7) > 0;
+                  Build   : constant Build_State := Builds (Draw (Builds'Length - 1) + 1);
+                  Slip    : constant Permille := Permille (Draw (1_000));
+                  Near    : constant Boolean := Draw (1) = 0;
+                  Low     : constant Integer := (if Near then Falling - 2 else -Fastest);
+                  High    : constant Integer :=
+                    Integer'Min (Wheel_At (Slip), (if Near then Rising + 2 else Fastest));
+                  Change  : constant Integer := Low + Draw (High - Low);
+                  Spent   : constant Microseconds := Periods_In (P.Release_Budget_us);
+                  Budget  : constant Microseconds :=
+                    (if Draw (3) = 0 then Microseconds (Draw (Natural (2 * Dt)))
+                     elsif Spent >= P.Release_Budget_us then 0
+                     else P.Release_Budget_us - Spent);
+                  Window  : constant Microseconds := Periods_In (P.Release_Window_us);
+                  Time    : constant Microseconds := Periods_In (Limit (From));
+                  Ran     : constant Microseconds := Periods_In (P.Pump_Run_On_us);
+                  Run_On  : constant Microseconds :=
+                    (if From = Channel.Release or else Ran >= P.Pump_Run_On_us then 0
+                     else P.Pump_Run_On_us - Ran);
+                  Length  : constant Microseconds := (if Build.Open then Build.Pulse else P.Build_Pause_us);
+                  Elapsed : constant Microseconds :=
+                    (if From = Channel.Build then Microseconds (Draw (Natural ((Length + Dt - 1) / Dt) - 1)) * Dt
+                     else Time);
+               begin
+                  Drawn := Sample;
+                  Compare (From, Build, Slip, Change, Budget, Window, Time, Enabled, Run_On, Elapsed);
+               end;
+            end loop;
+            Drawn := 0;
+         end Compare_Drawn;
       begin
          for Enabled in Boolean loop
             for From in Channel.Phase loop
@@ -880,6 +941,7 @@ procedure Scenario_Check is
                end loop;
             end loop;
          end loop;
+         Compare_Drawn (2_000_000);
       end Sweep;
    begin
       if not Sweep_Only then
