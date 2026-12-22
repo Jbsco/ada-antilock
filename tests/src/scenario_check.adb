@@ -722,7 +722,7 @@ procedure Scenario_Check is
       --  other phase starts with a pulse time equal to its phase time, the one
       --  pulse time it reaches.
       --  After a step that ends in build it reports an inlet state, pulse
-      --  length or pulse time that the pulses of D7 do not give.
+      --  length, pulse time or valve command that the pulses of D7 do not give.
       --
       --  Each start state has stored the slip of its start speed and the
       --  acceleration of its own speed change, as after a step before it with
@@ -824,7 +824,8 @@ procedure Scenario_Check is
             Pulses_Fail  : constant Boolean :=
               Want = Channel.Build
               and then (S.Build_Open /= Want_Open or else S.Build_Pulse /= Want_Pulse
-                        or else S.Pulse_Elapsed /= Want_Elapsed);
+                        or else S.Pulse_Elapsed /= Want_Elapsed
+                        or else S.Command.Inlet_Closed = Want_Open or else S.Command.Outlet_Open);
          begin
             if (S.Slip /= Slip or else S.Current /= Want or else S.Time_In_Phase /= Want_Time
                 or else S.Release_Budget /= Want_Budget or else S.Window_Elapsed /= Want_Window
@@ -848,6 +849,8 @@ procedure Scenario_Check is
                          then "; pulse time" & Elapsed'Image & " gives inlet open " & S.Build_Open'Image & ", pulse"
                               & S.Build_Pulse'Image & " and pulse time" & S.Pulse_Elapsed'Image & " against "
                               & Want_Open'Image & "," & Want_Pulse'Image & " and" & Want_Elapsed'Image
+                              & ", with inlet valve closed " & S.Command.Inlet_Closed'Image & " and outlet open "
+                              & S.Command.Outlet_Open'Image
                          else "")
                       & (if Drawn > 0 then "; drawn state" & Drawn'Image else ""));
             end if;
