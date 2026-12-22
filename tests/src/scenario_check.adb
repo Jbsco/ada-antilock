@@ -493,9 +493,10 @@ procedure Scenario_Check is
       High_Slip : constant Permille := 500;
       Mid_Slip  : constant Permille := (T.Slip_Recover + T.Slip_Release) / 2;
 
-      --  Speed change over one loop period that reads a threshold, mm/s.
+      --  Smallest speed change over one loop period that reads a threshold,
+      --  in whole mm/s.
       function At_Threshold (Threshold : Acceleration) return Integer is
-        (Integer (Float (Threshold) * Float (Dt) / 1.0E6));
+        (Integer ((Long_Long_Integer (Threshold) * Long_Long_Integer (Dt) + 999_999) / 1_000_000));
 
       Rising  : constant Integer := At_Threshold (T.Reaccel_Threshold);
       Falling : constant Integer := -At_Threshold (T.Decel_Threshold);
@@ -1192,7 +1193,7 @@ begin
    Sensor_Check;
    Channel_Check (P);
    Channel_Check (At_Period (3_000), Sweep_Only => True);
-   Channel_Check (At_Period (4_500), Sweep_Only => True);
+   Channel_Check (At_Period (4_510), Sweep_Only => True);
    Reference_Check;
    Surface_Pair ("dry", (others => Plant.Dry_Asphalt), 1.15, 0.3);
    Surface_Pair ("wet", (others => Plant.Wet_Asphalt), 1.15, 0.3);
