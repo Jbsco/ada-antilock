@@ -106,6 +106,8 @@ Amended 2026-12-14: D19 adds these contracts of `Antilock.Channel.Step`:
 - release window counts each step, its end refills the release budget, and a release
   step alone draws on that budget
 
+Amended 2026-12-22: D20 adds proved rules for each part of a channel step's result.
+
 ## D5. Integer units (2026-10-19)
 
 Speeds are millimetres per second, accelerations millimetres per second squared, slip
@@ -113,9 +115,17 @@ permille, pressures kilopascals, durations microseconds, each a range type in
 `Antilock.Units`. Intermediate products use 64-bit integers. We chose integers over
 floating point because linear integer arithmetic proves at level 2 where floating point
 needs bounded subtypes and lemmas, and because 1 mm/s resolves finer than any wheel
-sensor. A result that saturates (a speed past 120 m/s, an acceleration past 20 g, a
+sensor. A result that saturates (a speed past 120 m/s, an acceleration past 200 m/s², a
 duration past 2 000 s) states the exact value and the saturated case in its
 postcondition, so the bound is proved rather than hidden.
+
+Slip is reference speed less wheel speed, as a share of that reference in permille. A
+wheel at or above the reference has zero slip. Acceleration is a wheel's speed change over
+one loop period, per second.
+
+Slip and acceleration round toward zero. A wheel reads a threshold once its exact value
+reaches it. A hold recovers at any slip under the recover threshold plus one permille,
+since slip in that last permille reads as the threshold.
 
 ## D6. Vehicle parameters as a generated package (2026-10-19)
 
@@ -140,6 +150,14 @@ Each wheel runs the cycle of `Antilock.Channel`:
 - hold again while the wheel re-accelerates
 - build once its slip falls to the recover threshold, as one inlet pulse and then short
   ones with pauses, until the wheel decelerates past the threshold again
+
+A hold closes the inlet. A release keeps it closed and opens the outlet, so no pedal
+pressure reaches a caliper that empties. A build closes the inlet in its pauses alone, and
+a passive phase energizes neither valve.
+
+While its channel is enabled, a release ends in hold whatever ends it, and a build starts
+from a hold alone. So a wheel whose slip falls to the recover threshold during a release
+has at least one step of hold before its build.
 
 A hold without recovery or release lasts at most `Hold_Max_us` and a build at most
 `Build_Max_us`.
@@ -601,7 +619,7 @@ less one loop period and one microsecond below that sit on each side of the step
 it. Each other phase starts from a pulse time equal to its phase time, the one pulse time
 it reaches.
 
-The sweep runs at the example vehicle's loop period, and again at 3 ms and 4.5 ms, where
+The sweep runs at the example vehicle's loop period, and again at 3 ms and 4.51 ms, where
 no example pulse length is a whole number of loop periods.
 
 At each of those loop periods it then compares one step from each of two million drawn
@@ -623,12 +641,16 @@ Values between thresholds then occur together in one start state, which one list
 per input does not give. A change made to body and contract together can still pass where
 it differs on only a few in a million of those states.
 
-Each channel check steps at a reference of 10 m/s, from wheel speeds up to 11 m/s, with
-the thresholds of map 6. Each has the example vehicle's hold limit, release pulse, build
-limit, release budget, and its first pulse, pause and later pulse of a build. Those are
-inputs of `Step` too. A change made to body and contract together passes every channel
-check where it differs only at another reference, wheel speed, threshold or one of those
-lengths. Scenario limits alone can then fail it.
+Each of these channel checks steps at a reference of 10 m/s, from wheel speeds up to
+11 m/s, with the thresholds of map 6. Each has the example vehicle's hold limit, release
+pulse, build limit, release budget, and its first pulse, pause and later pulse of a build.
+Those are inputs of `Step` too, and so is the loop period. Sweep and drawn states run at
+three loop periods, and at 1 ms whole builds alone run.
+
+A change made to body and contract together passes every channel check where it differs
+only at another reference, wheel speed, threshold, loop period or one of those lengths. At
+1 ms it also passes them where it differs only on a wheel that changes speed, or on a
+budget spent in part. The proof of D20 reads each of those inputs.
 
 The sweep's expected phase is a second statement of the cycle, written in the test from
 speed changes per step. So this sweep compares `Next_Phase` with D7, D12 and this entry at
@@ -673,8 +695,9 @@ Amended 2026-12-14: direct checks also step a channel with a release window one
 microsecond past a multiple of the loop period. `Parameters.Valid` allows such a window.
 Both checks step from a hold on a spent budget. One step before its end a spent budget
 stays spent, and its last step refills it. A refill one step early there, made to body and
-contract together, would pass every other check, since the example vehicle's window is a
-whole number of loop periods.
+contract together, would pass each other check at the example vehicle's loop period, whose
+window is a whole number of those periods. The proof of D20 reads that window at every
+length.
 
 Amended 2026-12-15: `Next_Phase` is a ghost function, and Step's postcondition is its only
 use. A call of it from code that is neither ghost nor a contract fails a gate. GNATprove
@@ -682,3 +705,56 @@ rejects one in a body under `core/`, which GNAT 14.2.0 of Alire's `gnat_native` 
 compiles with `-gnata` and rejects without. GNAT rejects one in a spec under `core/` and in
 the tests crate. The core project builds with `-gnata`, so `Next_Phase` and the
 postcondition that calls it run in every build with that project's switches.
+
+## D20. Proved rules of a channel step (2026-12-22)
+
+A change made to the body of `Antilock.Channel.Step` and to its contract together passes
+the proof of that contract. Until this entry the scenario checker alone compared such a
+change with this ledger, at the values that its sweep reads (D19). Five such changes that
+differ at another reference, threshold or length passed every gate. One example reads
+`Pulse_Timeout_us` as a build's limit: the example vehicle sets both to 500 ms.
+
+`Antilock.Channel_Rules` in `core/` states one step a second time, as a rule for each part
+of its result:
+
+- wheel speed, slip and acceleration that it stores
+- phase that it ends in
+- phase timer, release window and release budget
+- pump run-on time and pump request
+- inlet state, pulse length and pulse time of a build
+- both valves
+
+Its rules follow D5, D7, D11, D12 and D19. They read the state before a step, what that
+step is given and the state it leaves, and they call no function of the core. Where the
+contract compares a quotient, such as slip, with a threshold, a rule compares products of
+speeds.
+
+`Check_Step` calls `Step` and is proved to follow each rule for every start state, wheel
+speed, context and valid parameter set. The contract of `Step` is all that this proof
+knows of it. So a change to body and contract together that breaks a rule at any of those
+inputs fails the proof of `Check_Step`.
+
+That proof also covers thresholds that no map gives. Where a recover slip is at or above
+its release slip, a wheel can read both in one hold, and that hold ends in build. `Valid`
+excludes such a map.
+
+`Antilock.Channel_Rules.Uniqueness` proves that these rules leave one result for each
+input. Two states that follow them from one start state and one input agree in every field
+but three. A build's inlet state, pulse length and pulse time are left open after a step
+that ends outside a build. `Step`'s contract leaves them open there too, and a build sets
+all three at its start. A pause keeps the length of the pulse before it, which no valve
+reads.
+
+Both units are ghost code, and no program calls them. We placed them in `core/` because D4
+asks that every unit there proves, and `prove.do` then counts them with the rest.
+
+A rule that is wrong in the same way as contract and body still proves. These rules are a
+statement of this ledger, and their agreement with its text is a matter of review. They
+state one step: `Init`, how long a pulse or a pump request lasts, and D12's bound over a
+sliding window are outside them. So is `Antilock.Controller`, which selects each channel's
+thresholds and passes its valves on.
+
+The scenario checker keeps its sweep. It runs what the compiler made of `Step`, which no
+proof reads. Its third loop period is 4.51 ms, where a threshold is no whole number of
+mm/s per loop period, as at most periods that `Valid` allows. The nearest whole speed
+change can lie short of a threshold there, so the checker takes the next one up.
