@@ -64,7 +64,7 @@ Each of the eleven maps contains:
 | `decel_threshold` | 1 000 .. 200 000 | 12 000 | Wheel deceleration that opens the hold phase |
 | `slip_release` | 50 .. 900 | 200 | Slip, in permille of the reference, that opens the release phase |
 | `slip_recover` | 10 .. 500 | 80 | Slip at or below which a hold ends in build |
-| `reaccel_threshold` | 500 .. 100 000 | 4 000 | Wheel acceleration that ends a release or a hold |
+| `reaccel_threshold` | 500 .. 100 000 | 4 000 | Wheel acceleration that ends a release and keeps a hold closed |
 
 ## Conditions between fields
 
