@@ -144,8 +144,12 @@ D2 is amended.
 - Every unit in `core/` is SPARK and proves free of run-time errors and of the
   functional contracts the safety case names, with no `pragma Assume` and no justified
   suppression. `prove.do` prints both counts on every run.
+- `Antilock.Channel_Rules` states one channel step a second time, from `DESIGN.md`, and the
+  proof compares both statements for every input (`DESIGN.md` D20).
 - Every push and pull request proves the whole core, runs the scenarios and the style
-  gate. `tools/changed-units.py` selects the units a change touched for a local run.
+  gate. `tools/changed-units.py` selects the units a change touched for a local run. It
+  leaves out units that use them, so a change to `Step` needs the whole core to prove its
+  rules.
 - Scenario gate limits, with the example vehicle: stopping distance ratio, longest wheel
   lock, time with every caliper released at full pedal, valve behaviour below the speed
   floor and with the map off, and fault state. Load
@@ -159,7 +163,7 @@ D2 is amended.
   time values at their thresholds and range ends, enabled and disabled (`DESIGN.md` D19). It
   also reads pump run-on time and pump request at each step it takes (`DESIGN.md` D11), and
   inlet state, pulse length, pulse time and valve command after each step that ends in build
-  (`DESIGN.md` D7). It runs at the example loop period and again at 3 ms and 4.5 ms, and at
+  (`DESIGN.md` D7). It runs at the example loop period and again at 3 ms and 4.51 ms, and at
   each it also steps from two million drawn states.
 - Direct checks of pump run-on read it after `Init` and after one step at named run-on times
   and loop periods, and count request steps after a release (`DESIGN.md` D11).
