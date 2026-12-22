@@ -26,6 +26,7 @@ Every claim is a postcondition in `core/src`, proved by GNATprove at level 2 wit
 | A channel's next phase is one function of its phase, enable, acceleration, slip, phase timer, release budget, thresholds and parameters | `Antilock.Channel.Step`, `S.Current = Next_Phase (...)`, an equality | Body takes its exits in the order of `Next_Phase`, and the proof compares both for every input. No other field of a channel's state decides its next phase (D19) |
 | A release window counts each step and starts again at `Release_Window_us` with a full budget, and within a window a release step alone draws on that budget | `Antilock.Channel.Step`, `S.Window_Elapsed = ...` and `S.Release_Budget = ...`, two equalities | Body counts its window before a phase's exits, draws after them and refills last. No exit of a phase writes either field |
 | A channel stores the acceleration and slip of its new wheel speed | `Antilock.Channel.Step`, `S.Accel = Wheel.Acceleration_Of (...)` and `S.Slip = Wheel.Slip_Of (...)` | Both are computed first in every step, from stored speed, new speed and reference |
+| One channel step follows each rule of `Antilock.Channel_Rules`: stored speed, slip and acceleration, phase, timers, budget, pump, build pulses and valves | `Antilock.Channel_Rules.Check_Step`, `Follows (...)`, and `Antilock.Channel_Rules.Uniqueness.Check_Unique` | Rules are written from the design ledger and call no function of the core. Proof takes the contract of `Step` and compares it with them for every input, and they leave one result for each (D20) |
 | Release starts only on a wheel slipping past the map's release threshold | `Antilock.Channel.Step`, slip clause | Release is entered only from hold, under the slip condition, on slip computed in that same step |
 | Pump is requested whenever an outlet is open | `Antilock.Channel.Step`, `(if S.Current = Release then S.Pump_Request)` | Its request is the release phase or the run-on timer |
 | Pump request after a release lasts until its run-on time has counted down to zero, and no longer | `Antilock.Channel.Step`, `S.Pump_Run_On = (...)` and `S.Pump_Request = (...)`, both equalities | Run-on time is set at each step of a release and lowered by one loop period at each later step, down to zero. The request is the release phase or a run-on time above zero. After a release's last step it lasts `Pump_Run_On_us` less one loop period, rounded up to a whole loop period, and for a run-on time of one loop period or less it ends with that release. This duration follows by a count of steps (D11) |
@@ -87,11 +88,12 @@ to provide:
   a vehicle's stopping distance.
 - Thresholds and timings of a vehicle file are a calibration, obtained on the vehicle with
   the map switch off position in reach.
-- `Next_Phase` is a statement of the cycle, and the proof compares the body of
-  `Antilock.Channel.Step` with it. Its agreement with D7, D12 and D19 is tested and not
-  proved. The scenario checker's sweep compares it with a second statement of those
-  entries, over slip, speed change, budget and window time values at their thresholds and
-  range ends, enabled and disabled, and from drawn states (D19).
+- `Next_Phase` and the rules of `Antilock.Channel_Rules` are two statements of the cycle,
+  and the proof compares the body of `Antilock.Channel.Step` with both. Whether they say
+  what D7, D12 and D19 say is a matter of review. The scenario checker's sweep compares
+  compiled steps with a third statement of those entries, over slip, speed change, budget
+  and window time values at their thresholds and range ends, enabled and disabled, and from
+  drawn states (D19).
 - How long a pump request lasts after a release is not proved. Each step's run-on time and
   request are proved, and that duration follows by a count of steps (D11). The scenario
   checker's sweep compares each step's run-on time and request with D11's rule, from four
