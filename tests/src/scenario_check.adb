@@ -11,6 +11,7 @@ with Antilock.Controller; use Antilock.Controller;
 with Antilock.Parameters;
 with Antilock.Reference;
 with Antilock.Vehicle;
+with Antilock.Wheel;
 with Interfaces;
 with Plant;
 
@@ -503,13 +504,27 @@ procedure Scenario_Check is
       function Wheel_At (Slip : Permille) return Integer is
         (Integer (Reference) - Integer (Slip) * Integer (Reference) / 1_000);
 
+      --  Slip and acceleration that a state has stored from its step before.
+      type Reading is record
+         Slip  : Permille := 0;
+         Accel : Acceleration := 0;
+      end record;
+
+      --  Reading of a step before one that reads Slip after a speed change of
+      --  Change, with the same reference and the same speed change: the slip
+      --  of this step's start speed and the acceleration of its own change.
+      function Stored_Before (Slip : Permille; Change : Integer) return Reading is
+        (Slip  => Antilock.Wheel.Slip_Of (Speed (Wheel_At (Slip) - Change), Reference),
+         Accel => Antilock.Wheel.Acceleration_Of (Speed (Wheel_At (Slip) - Change), Speed (Wheel_At (Slip)), Dt));
+
       --  State one step after phase From. Its wheel changes speed by Change
       --  and then reads Slip. Window is the time since its budget was refilled.
       --  Open and Pulse are its build state, and Elapsed is the time since its
       --  inlet last opened or closed. Its valve command is that of its
       --  phase. A release starts with its pump run-on time set, and Run_On is
       --  that time for any other phase. Its pump request follows from its phase
-      --  and run-on time. Enabled is the step's enable input.
+      --  and run-on time. Enabled is the step's enable input. Stored is the
+      --  slip and acceleration in its start state.
       function After
         (From    : Channel.Phase;
          Time    : Microseconds;
@@ -521,7 +536,8 @@ procedure Scenario_Check is
          Pulse   : Microseconds := Dt;
          Enabled : Boolean := True;
          Run_On  : Microseconds := 0;
-         Elapsed : Microseconds := 0) return Channel.State
+         Elapsed : Microseconds := 0;
+         Stored  : Reading := (Slip => 0, Accel => 0)) return Channel.State
       is
          Wheel : constant Integer := Wheel_At (Slip);
          Start : constant Microseconds := (if From = Channel.Release then P.Pump_Run_On_us else Run_On);
@@ -529,7 +545,8 @@ procedure Scenario_Check is
            (Current => From, Time_In_Phase => Time, Wheel_Speed => Speed (Wheel - Change),
             Release_Budget => Budget, Window_Elapsed => Window, Build_Open => Open, Build_Pulse => Pulse,
             Pulse_Elapsed => Elapsed, Pump_Run_On => Start,
-            Pump_Request => From = Channel.Release or else Start > 0, others => <>);
+            Pump_Request => From = Channel.Release or else Start > 0,
+            Slip => Stored.Slip, Accel => Stored.Accel, Command => <>);
       begin
          S.Command := Channel.Command_Of (S);
          Channel.Step (S, Speed (Wheel), (Enabled => Enabled, Reference => Reference, Thresholds => T), P);
@@ -707,6 +724,10 @@ procedure Scenario_Check is
       --  After a step that ends in build it reports an inlet state, pulse
       --  length or pulse time that the pulses of D7 do not give.
       --
+      --  Each start state has stored the slip of its start speed and the
+      --  acceleration of its own speed change, as after a step before it with
+      --  that speed change, where its start speed allows such a step.
+      --
       --  It then compares one step from each of two million drawn states in
       --  the same way, so that values between thresholds occur together.
       procedure Sweep is
@@ -765,14 +786,16 @@ procedure Scenario_Check is
             Time    : Microseconds;
             Enabled : Boolean;
             Run_On  : Microseconds;
-            Elapsed : Microseconds)
+            Elapsed : Microseconds;
+            Stored  : Reading)
          is
             Time_After   : constant Microseconds :=
               (if Time > Microseconds'Last - Dt then Microseconds'Last else Time + Dt);
             Window_After : constant Microseconds :=
               (if Window > Microseconds'Last - Dt then Microseconds'Last else Window + Dt);
             S            : constant Channel.State :=
-              After (From, Time, Budget, Change, Slip, Window, Build.Open, Build.Pulse, Enabled, Run_On, Elapsed);
+              After (From, Time, Budget, Change, Slip, Window, Build.Open, Build.Pulse, Enabled, Run_On, Elapsed,
+                     Stored);
             Want         : constant Channel.Phase :=
               (if Enabled then Next_Phase (From, Slip, Change, Time_After, Budget) else Channel.Passive);
             Want_Time    : constant Microseconds := (if Want = From then Time_After else 0);
@@ -814,6 +837,7 @@ procedure Scenario_Check is
                       & ", with slip" & Slip'Image & ", speed change" & Signed (Change)
                       & ", budget" & Budget'Image & ", window" & Window'Image & ", time" & Time'Image
                       & ", build " & Build.Open'Image & " and pulse" & Build.Pulse'Image
+                      & ", stored slip" & Stored.Slip'Image & " and acceleration" & Signed (Integer (Stored.Accel))
                       & " gives slip" & S.Slip'Image & ", " & S.Current'Image
                       & ", time" & S.Time_In_Phase'Image & ", budget" & S.Release_Budget'Image & " and window"
                       & S.Window_Elapsed'Image & " against " & Want'Image & ", time" & Want_Time'Image
@@ -830,7 +854,8 @@ procedure Scenario_Check is
          end Compare;
 
          --  Compare from each start run-on time, and a build from each start
-         --  pulse time at each of them. A release starts full alone.
+         --  pulse time at each of them. A release starts full alone. Each
+         --  start state has the reading that Stored_Before gives.
          procedure Compare_Each_Run_On
            (From    : Channel.Phase;
             Build   : Build_State;
@@ -846,32 +871,40 @@ procedure Scenario_Check is
             Last     : constant Microseconds := (if Length > Dt then Length - Dt else 0);
             Steps    : constant Microseconds := (Length + Dt - 1) / Dt;
             Extras   : constant Time_List := ((if Last > 0 then Last - 1 else 0), Last, Microseconds'Last);
+            Stored   : constant Reading := Stored_Before (Slip, Change);
          begin
             for Run_On of Run_Ons loop
                if From /= Channel.Release or else Run_On = 0 then
                   if From = Channel.Build then
                      for Step in 0 .. Steps - 1 loop
-                        Compare (From, Build, Slip, Change, Budget, Window, Time, Enabled, Run_On, Step * Dt);
+                        Compare (From, Build, Slip, Change, Budget, Window, Time, Enabled, Run_On, Step * Dt,
+                                 Stored);
                      end loop;
                      for Elapsed of Extras loop
-                        Compare (From, Build, Slip, Change, Budget, Window, Time, Enabled, Run_On, Elapsed);
+                        Compare (From, Build, Slip, Change, Budget, Window, Time, Enabled, Run_On, Elapsed, Stored);
                      end loop;
                   else
-                     Compare (From, Build, Slip, Change, Budget, Window, Time, Enabled, Run_On, Time);
+                     Compare (From, Build, Slip, Change, Budget, Window, Time, Enabled, Run_On, Time, Stored);
                   end if;
                end if;
             end loop;
          end Compare_Each_Run_On;
 
          --  Compares one step from each of Count states that a fixed sequence
-         --  draws. Phase time, window time and a build's pulse time are whole
-         --  loop periods. Run-on time and budget are full values less whole loop
-         --  periods. Half of the speed changes lie around both acceleration
-         --  thresholds, and a quarter of the budgets around one loop period.
+         --  draws. Its seed differs at each loop period. Phase time, window
+         --  time and a build's pulse time are whole loop periods, and one phase
+         --  time in four lies anywhere under the longest time. Run-on time and
+         --  budget are full values less whole loop periods. Half of the speed
+         --  changes lie around both acceleration thresholds, and a quarter of
+         --  the budgets around one loop period.
+         --
+         --  Stored slip and acceleration are drawn apart from the step's wheel
+         --  speeds: half within two of a threshold or of zero, and half over
+         --  their whole ranges.
          procedure Compare_Drawn (Count : Positive) is
             use type Interfaces.Unsigned_64;
 
-            Seed : Interfaces.Unsigned_64 := 16#9E37_79B9_7F4A_7C15#;
+            Seed : Interfaces.Unsigned_64 := 16#9E37_79B9_7F4A_7C15# + Interfaces.Unsigned_64 (Dt);
 
             --  Next value of the sequence, from 0 to Bound.
             function Draw (Bound : Natural) return Natural is
@@ -883,6 +916,13 @@ procedure Scenario_Check is
             --  Whole loop periods in Length, drawn from none to one past it.
             function Periods_In (Length : Microseconds) return Microseconds is
               (Microseconds (Draw (Natural (Length / Dt) + 1)) * Dt);
+
+            --  Value within two of Middle, kept from First to Last.
+            function Around (Middle : Integer; First : Integer; Last : Integer) return Integer is
+              (Integer'Max (First, Integer'Min (Last, Middle - 2 + Draw (4))));
+
+            Top  : constant Integer := Integer (Permille'Last);
+            Peak : constant Integer := Integer (Acceleration'Last);
          begin
             for Sample in 1 .. Count loop
                declare
@@ -901,7 +941,8 @@ procedure Scenario_Check is
                      elsif Spent >= P.Release_Budget_us then 0
                      else P.Release_Budget_us - Spent);
                   Window  : constant Microseconds := Periods_In (P.Release_Window_us);
-                  Time    : constant Microseconds := Periods_In (Limit (From));
+                  Time    : constant Microseconds :=
+                    (if Draw (3) = 0 then Periods_In (Microseconds'Last - 2 * Dt) else Periods_In (Limit (From)));
                   Ran     : constant Microseconds := Periods_In (P.Pump_Run_On_us);
                   Run_On  : constant Microseconds :=
                     (if From = Channel.Release or else Ran >= P.Pump_Run_On_us then 0
@@ -910,9 +951,21 @@ procedure Scenario_Check is
                   Elapsed : constant Microseconds :=
                     (if From = Channel.Build then Microseconds (Draw (Natural ((Length + Dt - 1) / Dt) - 1)) * Dt
                      else Time);
+                  Was_Slip : constant Permille :=
+                    (case Draw (3) is
+                        when 0 => Permille (Around (Integer (T.Slip_Recover), 0, Top)),
+                        when 1 => Permille (Around (Integer (T.Slip_Release), 0, Top)),
+                        when others => Permille (Draw (Top)));
+                  Was_Accel : constant Acceleration :=
+                    (case Draw (5) is
+                        when 0 => Acceleration (Around (-Integer (T.Decel_Threshold), -Peak, Peak)),
+                        when 1 => Acceleration (Around (Integer (T.Reaccel_Threshold), -Peak, Peak)),
+                        when 2 => Acceleration (Around (0, -Peak, Peak)),
+                        when others => Acceleration (Draw (2 * Peak) - Peak));
                begin
                   Drawn := Sample;
-                  Compare (From, Build, Slip, Change, Budget, Window, Time, Enabled, Run_On, Elapsed);
+                  Compare (From, Build, Slip, Change, Budget, Window, Time, Enabled, Run_On, Elapsed,
+                           (Slip => Was_Slip, Accel => Was_Accel));
                end;
             end loop;
             Drawn := 0;
