@@ -108,6 +108,12 @@ Amended 2026-12-14: D19 adds these contracts of `Antilock.Channel.Step`:
 
 Amended 2026-12-22: D20 adds proved rules for each part of a channel step's result.
 
+Amended 2026-12-23: each package in `core/` that declares a procedure has the aspect
+`Always_Terminates`, and GNATprove then proves that its procedures return. A procedure that
+never returns meets any postcondition, so without that aspect a contract says nothing of a
+step that hangs. GNATprove checks functions for it on its own. The proof bounds no execution
+time and no stack use.
+
 ## D5. Integer units (2026-10-19)
 
 Speeds are millimetres per second, accelerations millimetres per second squared, slip
@@ -732,7 +738,8 @@ speeds.
 `Check_Step` calls `Step` and is proved to follow each rule for every start state, wheel
 speed, context and valid parameter set. The contract of `Step` is all that this proof
 knows of it. So a change to body and contract together that breaks a rule at any of those
-inputs fails the proof of `Check_Step`.
+inputs fails the proof of `Check_Step`. Each step is also proved to return (D4), since
+`Check_Step` reads only the state that a step leaves.
 
 That proof also covers thresholds that no map gives. Where a recover slip is at or above
 its release slip, a wheel can read both in one hold, and that hold ends in build. `Valid`
