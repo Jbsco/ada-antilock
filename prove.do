@@ -4,9 +4,8 @@
 # and prints its counts on a pass.
 exec >&2
 if ! command -v alr >/dev/null 2>&1; then
-    echo "alr (Alire) not found - skipping SPARK proofs"
-    [ -n "${3:-}" ] && touch "$3"
-    exit 0
+    echo "alr (Alire) not found: no SPARK proof ran"
+    exit 1
 fi
 cd core || exit 1
 python3 ../tools/test-proof-scope.py || exit 1
