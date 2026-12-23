@@ -59,6 +59,8 @@ to provide:
   pedal and a pressure.
 - Vehicle file passed `tools/gen-vehicle.py`, so its parameter set is `Valid`.
 - Target has enough stack for each call into `core/`. The proof bounds no stack use (D4).
+- GNATprove proves nothing false, and GNAT compiles the core to what its source says. Neither
+  tool is qualified for this project.
 
 ## Hazards and their mitigations
 
