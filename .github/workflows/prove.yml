@@ -27,7 +27,7 @@ jobs:
             ~/.config/alire
             ~/.cache/alire
             ~/.local/share/alire
-          key: alire-prove-${{ runner.os }}-${{ hashFiles('core/alire.toml') }}
+          key: alire-prove-${{ runner.os }}-${{ hashFiles('core/alire.toml', 'proof/alire.toml') }}
           restore-keys: alire-prove-${{ runner.os }}-
 
       - name: Install Alire
@@ -42,10 +42,9 @@ jobs:
 
       - name: Fetch dependencies
         run: |
-          cd core
-          alr -n update
-          alr -n build --stop-after=post-fetch || true
+          cd proof
           alr -n exec -- gnatprove --version
+          alr -n exec -- arm-eabi-gcc --version
 
       # Every run proves the whole core from a fresh session.
       - name: Run SPARK proofs

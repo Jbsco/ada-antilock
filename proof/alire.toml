@@ -1,0 +1,12 @@
+name = "antilock_proof"
+description = "Proof environment of the core: GNATprove and the ARM compiler"
+version = "0.1.0-dev"
+licenses = "GPL-3.0-or-later"
+
+# No source: prove.do proves the core from this crate's environment.
+project-files = []
+
+# Exact releases, in place of a lock file.
+[[depends-on]]
+gnatprove = "=16.1.0"
+gnat_arm_elf = "=16.1.0"

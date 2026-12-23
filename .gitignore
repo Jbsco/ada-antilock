@@ -6,9 +6,11 @@
 *.ali
 .redo/
 
-# Alire workspace state is machine-specific; the lock pins the prover version used for proof results
+# Alire workspace state is machine-specific. Locks of core/ and tests/ are tracked, and
+# proof/alire.toml names exact releases of its tools in place of one.
 **/alire/*
 !**/alire/alire.lock
+proof/alire/alire.lock
 **/config/
 
 # Generated vehicle package and scenario traces of the host checks

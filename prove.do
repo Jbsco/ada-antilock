@@ -1,6 +1,7 @@
 #!/bin/bash
-# SPARK proof gate over the core. Counts unproved checks and pragma Assume
-# occurrences on every run, so a weakened claim is visible immediately.
+# SPARK proof gate over the core, for the first board's compiler and runtime. Counts
+# unproved checks and pragma Assume occurrences on every run, so a weakened claim is
+# visible immediately.
 exec >&2
 if ! command -v alr >/dev/null 2>&1; then
     echo "alr (Alire) not found - skipping SPARK proofs"
@@ -19,11 +20,12 @@ UNIT_ARGS=""
 for unit in ${PROVE_UNITS:-}; do UNIT_ARGS="$UNIT_ARGS -u $unit"; done
 [ -n "$UNIT_ARGS" ] && echo "Units:${PROVE_UNITS// / }" | tr ' ' '\n' | sed '1!s/^/  /'
 set -o pipefail
-PROVE_OUT=$(alr -n exec -- gnatprove -P antilock_core.gpr -j"${PROVE_JOBS:-0}" ${PROVE_SWITCHES:-} $UNIT_ARGS --output=oneline 2>&1 | tee >(cat >&2); exit "${PIPESTATUS[0]}")
+# Crate proof/ provides GNATprove and that board's compiler, and GNATprove takes type sizes from it.
+PROVE_OUT=$(cd ../proof && alr -n exec -- gnatprove -P ../core/antilock_core.gpr --target=arm-eabi --RTS=light-cortex-m4f -j"${PROVE_JOBS:-0}" ${PROVE_SWITCHES:-} $UNIT_ARGS --output=oneline 2>&1 | tee >(cat >&2); exit "${PIPESTATUS[0]}")
 EXIT_CODE=$?
-# A unit that fails to compile is dropped from analysis without a nonzero exit,
-# so any error line fails the gate.
-if [ $EXIT_CODE -eq 0 ] && printf '%s\n' "$PROVE_OUT" | grep -q ': error: '; then
+# A unit that fails to compile is dropped from analysis without a nonzero exit, and GNATprove
+# goes on without type sizes that it could not get from its compiler. Either line fails this gate.
+if [ $EXIT_CODE -eq 0 ] && printf '%s\n' "$PROVE_OUT" | grep -q -e ': error: ' -e 'partial data representation'; then
     EXIT_CODE=1
 fi
 if [ $EXIT_CODE -ne 0 ]; then
