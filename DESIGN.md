@@ -202,6 +202,9 @@ The checker's sweep reads inlet state, pulse length, pulse time and valve comman
 each step that ends in build (D19). A change made to the body and its contract together
 passes those checks where it differs only at values that no check and no drawn state reads.
 
+Amended 2026-12-22: a build ends by time at its first step where that time has reached
+`Build_Max_us`, so its limit is rounded up to a whole loop period.
+
 ## D8. Reference speed (2026-10-19)
 
 The vehicle reference is the fastest wheel, held up by a ramp when every wheel falls
