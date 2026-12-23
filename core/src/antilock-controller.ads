@@ -6,7 +6,7 @@ with Antilock.Parameters;
 with Antilock.Channel;
 with Antilock.Wheel;
 
-package Antilock.Controller with Pure, SPARK_Mode is
+package Antilock.Controller with Pure, SPARK_Mode, Always_Terminates is
    use type Channel.Phase;
    use type Channel.Valve_Command;
 

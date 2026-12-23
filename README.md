@@ -144,8 +144,13 @@ D2 is amended.
 - Every unit in `core/` is SPARK and proves free of run-time errors and of the
   functional contracts the safety case names, with no `pragma Assume` and no justified
   suppression. `prove.do` prints both counts on every run.
+- Every procedure in `core/` is proved to return (`DESIGN.md` D4).
+- `Antilock.Channel_Rules` states one channel step a second time, from `DESIGN.md`, and the
+  proof compares both statements for every input (`DESIGN.md` D20).
 - Every push and pull request proves the whole core, runs the scenarios and the style
-  gate. `tools/changed-units.py` selects the units a change touched for a local run.
+  gate. `tools/changed-units.py` selects the units a change touched for a local run. It
+  leaves out units that use them, so a change to `Step` needs the whole core to prove its
+  rules.
 - Scenario gate limits, with the example vehicle: stopping distance ratio, longest wheel
   lock, time with every caliper released at full pedal, valve behaviour below the speed
   floor and with the map off, and fault state. Load
@@ -157,11 +162,17 @@ D2 is amended.
   window is no multiple of its loop period.
 - Sweep of one channel steps it from each phase over slip, speed change, budget and window
   time values at their thresholds and range ends, enabled and disabled (`DESIGN.md` D19). It
-  also reads pump run-on time and pump request at each step it takes (`DESIGN.md` D11).
+  also reads pump run-on time and pump request at each step it takes (`DESIGN.md` D11), and
+  inlet state, pulse length, pulse time and valve command after each step that ends in build
+  (`DESIGN.md` D7). It runs at the example loop period and again at 3 ms and 4.51 ms, and at
+  each it also steps from two million drawn states.
 - Direct checks of pump run-on read it after `Init` and after one step at named run-on times
   and loop periods, and count request steps after a release (`DESIGN.md` D11).
 - Direct checks of one reference update and its largest drop read named inputs
   (`DESIGN.md` D8).
+- Direct checks of build pulses step a whole build at 5 ms, 1 ms, 3 ms and 4.5 ms, each with
+  and without pump run-on and budget left and at two slips, against D7's pulses (`DESIGN.md`
+  D7).
 - `style.do` fails on a compile warning, on markdown the local viewer would not render, on
   a local path, on a downstream vehicle's name anywhere, and on a sibling project's name
   outside this file and the design ledger.

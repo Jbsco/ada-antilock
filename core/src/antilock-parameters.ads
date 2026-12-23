@@ -6,8 +6,9 @@ with Antilock.Units; use Antilock.Units;
 package Antilock.Parameters with Pure, SPARK_Mode is
 
    --  The thresholds of one control map. The deceleration threshold opens
-   --  the hold phase, the release slip opens the release phase, the recover
-   --  slip and the re-acceleration threshold end it.
+   --  the hold phase and the release slip opens the release phase. The
+   --  re-acceleration threshold ends a release and keeps a hold, and the
+   --  recover slip ends that hold in build.
    type Thresholds is record
       Decel_Threshold   : Acceleration range 1_000 .. 200_000 := 12_000;
       Slip_Release      : Permille range 50 .. 900 := 200;

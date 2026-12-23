@@ -8,8 +8,9 @@ hazard below latches a fault.
 
 ## Claims proved in the core
 
-Every claim is a postcondition in `core/src`, proved by GNATprove at level 2 with no
-`pragma Assume` and no justified suppression. `prove.do` re-proves them on every run.
+Each claim is a postcondition in `core/src`, an aspect given in its row, or a proof that
+no run-time check fails. GNATprove proves them at level 2 with no `pragma Assume` and no
+justified suppression. `prove.do` re-proves them on every run.
 
 | Claim | Contract | Argument |
 |---|---|---|
@@ -18,6 +19,7 @@ Every claim is a postcondition in `core/src`, proved by GNATprove at level 2 wit
 | A release pulse is bounded in time | `Antilock.Channel.Step`, `(if S.Current = Release then S.Time_In_Phase < P.Release_Pulse_us)` | Phase timer advances before the transition check, and that check leaves the release phase at the pulse length |
 | No outlet opens on an exhausted budget, and a release step spends one loop period of it unless its window starts again at that step | `Antilock.Channel.Step`, budget clause | Release is entered and kept only with at least one period of budget left, and that period is subtracted after the transition |
 | The phase timer counts loop periods since its phase began | `Antilock.Channel.Step`, timer clause | Timer advances once at the start of every step, and each change of phase clears it |
+| A build opens its inlet for a first pulse, then, while that build goes on, closes it for each pause and opens it for each later pulse | `Antilock.Channel.Step`, two build pulse clauses and `Pulse_Over` | Entry to build sets an open first pulse. Each later step of a build counts its pulse timer and turns the inlet once that timer reaches the length of its pulse or pause. Each pulse and pause then lasts its set length rounded up to a whole loop period, which follows by a count of steps (D7) |
 | A hold is bounded in time unless its wheel re-accelerates | `Antilock.Channel.Step`, `(if S.Current = Hold then S.Time_In_Phase < P.Hold_Max_us or else S.Accel >= C.Thresholds.Reaccel_Threshold)` | Hold ends at `Hold_Max_us`, in release or in build, unless its wheel re-accelerates. That check runs once per step, after those for recovery, re-acceleration and release, so a hold lasts under `Hold_Max_us` plus one loop period |
 | A hold of an enabled channel ends in release or in build | `Antilock.Channel.Step`, `(if C.Enabled and then S'Old.Current = Hold then S.Current /= Passive)` | Hold has no transition to passive while its channel is enabled. With the budget clause, a hold on a spent budget ends in build |
 | A build of an enabled channel enters hold on wheel deceleration past the threshold, or on slip past the release threshold with a release step left in the budget, and for no other cause | `Antilock.Channel.Step`, build clause, an equality | Build tests those two conditions first in every step, on deceleration and slip computed in that step and on the budget left before it |
@@ -25,6 +27,8 @@ Every claim is a postcondition in `core/src`, proved by GNATprove at level 2 wit
 | A channel's next phase is one function of its phase, enable, acceleration, slip, phase timer, release budget, thresholds and parameters | `Antilock.Channel.Step`, `S.Current = Next_Phase (...)`, an equality | Body takes its exits in the order of `Next_Phase`, and the proof compares both for every input. No other field of a channel's state decides its next phase (D19) |
 | A release window counts each step and starts again at `Release_Window_us` with a full budget, and within a window a release step alone draws on that budget | `Antilock.Channel.Step`, `S.Window_Elapsed = ...` and `S.Release_Budget = ...`, two equalities | Body counts its window before a phase's exits, draws after them and refills last. No exit of a phase writes either field |
 | A channel stores the acceleration and slip of its new wheel speed | `Antilock.Channel.Step`, `S.Accel = Wheel.Acceleration_Of (...)` and `S.Slip = Wheel.Slip_Of (...)` | Both are computed first in every step, from stored speed, new speed and reference |
+| One channel step follows each rule of `Antilock.Channel_Rules`: stored speed, slip and acceleration, phase, timers, budget, pump, build pulses and valves | `Antilock.Channel_Rules.Check_Step`, `Follows (...)`, and `Antilock.Channel_Rules.Uniqueness.Check_Unique` | Rules are written from the design ledger and call no function of the core. Proof takes the contract of `Step` and compares it with them for every input, and they leave one result for each (D20) |
+| Every step returns | `Always_Terminates` on each package in `core/` that declares a procedure | Core has no recursion and no loop without a bound. The proof bounds no execution time (D4) |
 | Release starts only on a wheel slipping past the map's release threshold | `Antilock.Channel.Step`, slip clause | Release is entered only from hold, under the slip condition, on slip computed in that same step |
 | Pump is requested whenever an outlet is open | `Antilock.Channel.Step`, `(if S.Current = Release then S.Pump_Request)` | Its request is the release phase or the run-on timer |
 | Pump request after a release lasts until its run-on time has counted down to zero, and no longer | `Antilock.Channel.Step`, `S.Pump_Run_On = (...)` and `S.Pump_Request = (...)`, both equalities | Run-on time is set at each step of a release and lowered by one loop period at each later step, down to zero. The request is the release phase or a run-on time above zero. After a release's last step it lasts `Pump_Run_On_us` less one loop period, rounded up to a whole loop period, and for a run-on time of one loop period or less it ends with that release. This duration follows by a count of steps (D11) |
@@ -54,6 +58,9 @@ to provide:
 - Pedal switch and pressure sensor are independent, so one failure cannot both report a
   pedal and a pressure.
 - Vehicle file passed `tools/gen-vehicle.py`, so its parameter set is `Valid`.
+- Target has enough stack for each call into `core/`. The proof bounds no stack use (D4).
+- GNATprove proves nothing false, and GNAT compiles the core to what its source says. Neither
+  tool is qualified for this project.
 
 ## Hazards and their mitigations
 
@@ -86,16 +93,21 @@ to provide:
   a vehicle's stopping distance.
 - Thresholds and timings of a vehicle file are a calibration, obtained on the vehicle with
   the map switch off position in reach.
-- `Next_Phase` is a statement of the cycle, and the proof compares the body of
-  `Antilock.Channel.Step` with it. Its agreement with D7, D12 and D19 is tested and not
-  proved. The scenario checker's sweep compares it with a second statement of those
-  entries, over slip, speed change, budget and window time values at their thresholds and
-  range ends, enabled and disabled (D19).
-- Pulses of a build have no clause. Scenario runs exercise them.
+- `Next_Phase` and the rules of `Antilock.Channel_Rules` are two statements of the cycle,
+  and the proof compares the body of `Antilock.Channel.Step` with both. Whether they say
+  what D7, D12 and D19 say is a matter of review. The scenario checker's sweep compares
+  compiled steps with a third statement of those entries, over slip, speed change, budget
+  and window time values at their thresholds and range ends, enabled and disabled, and from
+  drawn states (D19).
 - How long a pump request lasts after a release is not proved. Each step's run-on time and
   request are proved, and that duration follows by a count of steps (D11). The scenario
   checker's sweep compares each step's run-on time and request with D11's rule, from four
   start run-on times and from a full one in release.
+- How long a build's pulse or pause lasts, while that build goes on, is not proved. Each
+  step's inlet state, pulse length and pulse time are proved, and that duration, its set
+  length rounded up to a whole loop period, follows by a count of steps (D7). The scenario
+  checker's whole builds and its sweep compare pulse state with D7's pulses at several
+  loop periods and start states (D7, D19).
 - D12's bound of twice the budget over a sliding window is not proved. Each step's window
   count, refill and draw are proved, as is `Init`'s full budget, and that bound follows by
   a count of steps.
