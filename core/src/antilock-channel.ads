@@ -15,7 +15,7 @@ with Antilock.Units; use Antilock.Units;
 with Antilock.Parameters;
 with Antilock.Wheel;
 
-package Antilock.Channel with Pure, SPARK_Mode is
+package Antilock.Channel with Pure, SPARK_Mode, Always_Terminates is
 
    type Phase is (Passive, Hold, Release, Build);
 

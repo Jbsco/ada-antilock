@@ -11,7 +11,7 @@ with Antilock.Parameters;
 with Antilock.Channel;
 private with Antilock.Wheel;
 
-package Antilock.Channel_Rules with Pure, SPARK_Mode, Ghost is
+package Antilock.Channel_Rules with Pure, SPARK_Mode, Ghost, Always_Terminates is
    use type Channel.Phase;
 
    subtype Wide is Long_Long_Integer;

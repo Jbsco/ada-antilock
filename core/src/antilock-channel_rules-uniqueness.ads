@@ -2,7 +2,7 @@
 --  follow them from the same start state, wheel speed, context and parameter
 --  set agree in every field, but for a build's inlet, pulse length and pulse
 --  time after a step that ends outside a build. No rule reads those there.
-package Antilock.Channel_Rules.Uniqueness with Pure, SPARK_Mode, Ghost is
+package Antilock.Channel_Rules.Uniqueness with Pure, SPARK_Mode, Ghost, Always_Terminates is
    use type Channel.Valve_Command;
 
    procedure Check_Unique
