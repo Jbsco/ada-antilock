@@ -66,8 +66,10 @@ from these claims and from its hazards in `docs/safety-case.md`, before any code
   platform code.
 - `tests/` is the host crate `antilock_tests`: a longitudinal vehicle model and the
   scenario checker, Ada with floating point, outside SPARK.
-- `tools/` contains repository tooling: the vehicle generator and the markdown and
-  changed-units checks.
+- `proof/` is the crate `antilock_proof`, with no source of its own: it provides GNATprove
+  and the first board's compiler to `prove.do`.
+- `tools/` contains repository tooling: the vehicle generator and the markdown,
+  changed-units and proof scope checks.
 - `params/` contains the example vehicle file. A vehicle keeps its own file in its own
   repository and names it in `.env.override`.
 - `docs/` contains the safety case, hardware notes, parameter reference and board notes.
