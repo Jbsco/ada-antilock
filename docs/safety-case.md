@@ -59,6 +59,9 @@ to provide:
   pedal and a pressure.
 - Vehicle file passed `tools/gen-vehicle.py`, so its parameter set is `Valid`.
 - Target has enough stack for each call into `core/`. The proof bounds no stack use (D4).
+- Target is `arm-eabi` with the runtime `light-cortex-m4f` of `gnat_arm_elf` 16.1.0, as
+  `prove.do` selects them. GNATprove takes type sizes from that compiler (D4), and another
+  target or runtime needs a proof of its own.
 - GNATprove proves nothing false, and GNAT compiles the core to what its source says. Neither
   tool is qualified for this project.
 
