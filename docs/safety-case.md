@@ -58,6 +58,7 @@ to provide:
 - Pedal switch and pressure sensor are independent, so one failure cannot both report a
   pedal and a pressure.
 - Vehicle file passed `tools/gen-vehicle.py`, so its parameter set is `Valid`.
+- Target has enough stack for each call into `core/`. The proof bounds no stack use (D4).
 
 ## Hazards and their mitigations
 
