@@ -1,7 +1,7 @@
 #!/bin/bash
-# SPARK proof gate over the core, for the first board's compiler and runtime. Counts
-# unproved checks and pragma Assume occurrences on every run, so a weakened claim is
-# visible immediately.
+# SPARK proof gate over the core, for the first board's compiler and runtime. Fails on an
+# unproved check, on pragma Assume and on each part of the core that GNATprove leaves out,
+# and prints its counts on a pass.
 exec >&2
 if ! command -v alr >/dev/null 2>&1; then
     echo "alr (Alire) not found - skipping SPARK proofs"
@@ -9,6 +9,8 @@ if ! command -v alr >/dev/null 2>&1; then
     exit 0
 fi
 cd core || exit 1
+python3 ../tools/test-proof-scope.py || exit 1
+python3 ../tools/proof-scope.py source src/*.ad[sb] || exit 1
 # Regenerate crate configuration so the proof runs under the development profile,
 # whatever a dependent crate's build left behind.
 alr -n build --stop-after=generation >/dev/null 2>&1
@@ -41,12 +43,14 @@ echo "=========================================="
 if [ -f "$SUMMARY" ]; then
     TOTAL=$(awk '/^Total/ {print $2; exit}' "$SUMMARY")
     UNPROVED=$(awk '/^Total/ {print ($NF == "." ? 0 : $(NF - 1)); exit}' "$SUMMARY")
-    if [ "$UNPROVED" = "0" ]; then
-        echo "SPARK proofs: core 100% proved (${TOTAL:-?} checks)"
-    else
+    if [ "$UNPROVED" != "0" ]; then
         echo "SPARK proofs: $UNPROVED of ${TOTAL:-?} checks UNPROVED"
         exit 1
     fi
+    FILES=""
+    for unit in ${PROVE_UNITS:-src/*.ad[sb]}; do unit=$(basename "${unit%.ad[sb]}"); FILES="$FILES $(ls src/"$unit".ad[sb])"; done
+    printf '%s\n' "$PROVE_OUT" | python3 ../tools/proof-scope.py report "$SUMMARY" $FILES || exit 1
+    echo "SPARK proofs: core 100% proved (${TOTAL:-?} checks)"
     ASSUMES=$(grep -h "pragma Assume" src/*.adb src/*.ads 2>/dev/null | wc -l)
     JUSTIFIED=$(grep -h "pragma Annotate (GNATprove" src/*.adb src/*.ads 2>/dev/null | wc -l)
     OFF=$(grep -l "SPARK_Mode => Off" src/*.adb 2>/dev/null | wc -l)
