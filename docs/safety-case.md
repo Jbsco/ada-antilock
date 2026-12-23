@@ -8,8 +8,9 @@ hazard below latches a fault.
 
 ## Claims proved in the core
 
-Every claim is a postcondition in `core/src`, proved by GNATprove at level 2 with no
-`pragma Assume` and no justified suppression. `prove.do` re-proves them on every run.
+Each claim is a postcondition in `core/src`, an aspect given in its row, or a proof that
+no run-time check fails. GNATprove proves them at level 2 with no `pragma Assume` and no
+justified suppression. `prove.do` re-proves them on every run.
 
 | Claim | Contract | Argument |
 |---|---|---|
@@ -27,6 +28,7 @@ Every claim is a postcondition in `core/src`, proved by GNATprove at level 2 wit
 | A release window counts each step and starts again at `Release_Window_us` with a full budget, and within a window a release step alone draws on that budget | `Antilock.Channel.Step`, `S.Window_Elapsed = ...` and `S.Release_Budget = ...`, two equalities | Body counts its window before a phase's exits, draws after them and refills last. No exit of a phase writes either field |
 | A channel stores the acceleration and slip of its new wheel speed | `Antilock.Channel.Step`, `S.Accel = Wheel.Acceleration_Of (...)` and `S.Slip = Wheel.Slip_Of (...)` | Both are computed first in every step, from stored speed, new speed and reference |
 | One channel step follows each rule of `Antilock.Channel_Rules`: stored speed, slip and acceleration, phase, timers, budget, pump, build pulses and valves | `Antilock.Channel_Rules.Check_Step`, `Follows (...)`, and `Antilock.Channel_Rules.Uniqueness.Check_Unique` | Rules are written from the design ledger and call no function of the core. Proof takes the contract of `Step` and compares it with them for every input, and they leave one result for each (D20) |
+| Every step returns | `Always_Terminates` on each package in `core/` that declares a procedure | Core has no recursion and no loop without a bound. The proof bounds no execution time (D4) |
 | Release starts only on a wheel slipping past the map's release threshold | `Antilock.Channel.Step`, slip clause | Release is entered only from hold, under the slip condition, on slip computed in that same step |
 | Pump is requested whenever an outlet is open | `Antilock.Channel.Step`, `(if S.Current = Release then S.Pump_Request)` | Its request is the release phase or the run-on timer |
 | Pump request after a release lasts until its run-on time has counted down to zero, and no longer | `Antilock.Channel.Step`, `S.Pump_Run_On = (...)` and `S.Pump_Request = (...)`, both equalities | Run-on time is set at each step of a release and lowered by one loop period at each later step, down to zero. The request is the release phase or a run-on time above zero. After a release's last step it lasts `Pump_Run_On_us` less one loop period, rounded up to a whole loop period, and for a run-on time of one loop period or less it ends with that release. This duration follows by a count of steps (D11) |
