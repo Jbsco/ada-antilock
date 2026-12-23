@@ -144,6 +144,7 @@ D2 is amended.
 - Every unit in `core/` is SPARK and proves free of run-time errors and of the
   functional contracts the safety case names, with no `pragma Assume` and no justified
   suppression. `prove.do` prints both counts on every run.
+- Every procedure in `core/` is proved to return (`DESIGN.md` D4).
 - `Antilock.Channel_Rules` states one channel step a second time, from `DESIGN.md`, and the
   proof compares both statements for every input (`DESIGN.md` D20).
 - Every push and pull request proves the whole core, runs the scenarios and the style
