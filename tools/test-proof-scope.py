@@ -26,6 +26,7 @@ REFUSED = {
     "pragma Assume (False);": "pragma assume",
     "PRAGMA\n   Assume (False);": "pragma assume",
     'S : constant String := "--"; pragma Assume (False);': "pragma assume",
+    'S : constant String := "a"; pragma Assume (False); T : constant String := "b";': "pragma assume",
     "pragma Check (Assume, False);": "pragma check",
     "pragma SPARK_Mode (Off);": "pragma spark_mode",
     "procedure R with SPARK_Mode => Off;": "aspect spark_mode with a value",
@@ -54,6 +55,7 @@ REFUSED = {
     "N : constant := 0.5;": "real literal",
     "N : constant := 1_0.0_5E1;": "real literal",
     "N : constant := 16#A.8#;": "real literal",
+    "N : constant := 16#AB.8#;": "real literal",
     "N : constant := 2#1_1.1#E1;": "real literal",
     "type T is delta 0.1 range 0.0 .. 1.0;": "word delta",
     "subtype T is Float range 0.0 .. 1.0;": "word float",
@@ -82,6 +84,8 @@ REFUSED = {
     "type T is limited record\n      A : Integer;\n   end record;": "no constant takes all defaults of antilock.p.t",
     "subtype E is Integer range 1 .. 0;\n   type T (D : Boolean) is record\n      A : E;\n   end record;": "no constant takes all defaults of antilock.p.t",
     "type T is record\n      A : Integer;\n   end record;\n   V : constant Antilock.P.T := (A => 1);": "no constant takes all defaults of antilock.p.t",
+    "type Inputs is record\n      A : Integer;\n   end record;\n   V : constant Antilock.P.Inputs := (A => 1);":
+        "no constant takes all defaults of antilock.p.inputs",
     "type T is range 1 .. 0;": "no constant of antilock.p.t",
     "subtype T is Integer range 1 .. 0;\n   N : constant Integer := 1;": "no constant of antilock.p.t",
     "type T is (A, B);": "no constant of antilock.p.t",
@@ -141,6 +145,7 @@ REPORTS = [
     (SUMMARY.replace("of 2", "of 3"), PROOF, SPEC, "antilock-p: not analyzed in full"),
     ("", PROOF, SPEC, "antilock-p: not analyzed in full"),
     (SUMMARY.replace("0 pragma", "1 pragma"), PROOF, SPEC, "antilock-p.ads:3: proved with an assumption"),
+    (SUMMARY.replace("0 pragma", "10 pragma"), PROOF, SPEC, "antilock-p.ads:3: proved with an assumption"),
     (SUMMARY.replace("0 pragma Assume statements", "1 pragma Assume statement"), PROOF, SPEC, "antilock-p.ads:3: proved with an assumption"),
     (SUMMARY, PROOF.replace("info", "medium"), SPEC, "antilock-p.ads:3: Q not proved to return"),
     (SUMMARY, PROOF.replace("has been proved", "could be incorrect"), SPEC, "antilock-p.ads:3: Q not proved to return"),
@@ -187,11 +192,15 @@ with tempfile.TemporaryDirectory() as folder:
             ("package Antilock.P with SPARK_Mode is\n   function F return Integer with Pure;\nend Antilock.P;\n", "package without aspect Pure"),
             ("package Antilock.P is\n   function F return Integer with Pure;\nend Antilock.P;\n", "package without aspect Pure"),
             ("package Antilock.P with SPARK_Mode => Pure is\nend Antilock.P;\n", "package without aspect Pure"),
+            ("package Antilock.P with SPARK_Mode is\n   A, Pure : Integer;\nend Antilock.P;\n", "package without aspect Pure"),
             ("package Antilock.P with Pure => False, SPARK_Mode is\nend Antilock.P;\n", "aspect pure with a value"),
             ("private package Antilock.P with\n  SPARK_Mode,\n  Pure\nis\nend Antilock.P;\n", ""),
             ("procedure Antilock.P with SPARK_Mode, Always_Terminates;\n", "")]:
         check(text, ["source", unit], said and f"{unit}:{2 if text.startswith('with') else 1}: {said}")
     check(SPEC.replace("{}", ""), ["source", unit, body], "")
+    # An array type can be the first declaration of a file that has no context clause.
+    check(SPEC.split("\n", 2)[1] + "\n   type T is array (Boolean) of Integer range 1 .. 0;\nend Antilock.P;\n", ["source", unit],
+          f"{unit}:2: range of components in an array type")
     # Text that the script does not read is named with its line.
     check(SPEC.replace("{}", "S : constant String :=\n     %a%;"), ["source", unit], f"{unit}:5: text not read, '%'")
     # A unit of the name Antilock below it hides it, and a constant there could name a type of another unit.
