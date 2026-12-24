@@ -151,11 +151,14 @@ D2 is amended.
   that runs it (`DESIGN.md` D4).
 - `Antilock.Channel_Rules` states one channel step a second time, from `DESIGN.md`, and the
   proof compares both statements for every input (`DESIGN.md` D20).
+- `Antilock.Channel_Durations` proves how long a channel's pump request and build pulse
+  last, and that release time is at most twice the release budget over any interval of one
+  window's length (`DESIGN.md` D21).
 - Every push and pull request proves the whole core, runs the scenarios and the style
   gate. `tools/changed-units.py` selects the units a change touched for a local run. It
   leaves out units that use them, so a change to `Step` needs the whole core to prove its
-  rules. So does a changed type or default of a specification, whose constant is in
-  `Antilock.Defaults`.
+  rules and durations. So does a changed type or default of a specification, whose
+  constant is in `Antilock.Defaults`.
 - Scenario gate limits, with the example vehicle: stopping distance ratio, longest wheel
   lock, time with every caliper released at full pedal, valve behaviour below the speed
   floor and with the map off, and fault state. Load
