@@ -58,6 +58,8 @@ to provide:
 - Pedal switch and pressure sensor are independent, so one failure cannot both report a
   pedal and a pressure.
 - Vehicle file passed `tools/gen-vehicle.py`, so its parameter set is `Valid`.
+- Caller of `core/` is outside SPARK. It gives each input a value of its type, with every
+  component set. GNATprove assumes that of a caller that it does not analyze.
 - Target has enough stack for each call into `core/`. The proof bounds no stack use (D4).
 - Target is `arm-eabi` with the runtime `light-cortex-m4f` of `gnat_arm_elf` 16.1.0, as
   `prove.do` selects them. GNATprove takes type sizes from that compiler (D4), and another
