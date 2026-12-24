@@ -12,6 +12,9 @@ Each claim is a postcondition in `core/src`, an aspect given in its row, or a pr
 no run-time check fails. GNATprove proves them at level 2 with no `pragma Assume` and no
 justified suppression. `prove.do` re-proves them on every run.
 
+The postcondition of `Antilock.Channel.Step` is the function `Stepped`, where `Was` is the
+state before that step.
+
 | Claim | Contract | Argument |
 |---|---|---|
 | A valve command follows its channel's phase, and a passive phase energizes nothing | `Antilock.Channel.Step`, `S.Command = Command_Of (S)` | Command is computed from the phase at the end of every step, by the one expression function the contract names |
@@ -21,7 +24,7 @@ justified suppression. `prove.do` re-proves them on every run.
 | The phase timer counts loop periods since its phase began | `Antilock.Channel.Step`, timer clause | Timer advances once at the start of every step, and each change of phase clears it |
 | A build opens its inlet for a first pulse, then, while that build goes on, closes it for each pause and opens it for each later pulse | `Antilock.Channel.Step`, two build pulse clauses and `Pulse_Over` | Entry to build sets an open first pulse. Each later step of a build counts its pulse timer and turns the inlet once that timer reaches the length of its pulse or pause. Each pulse and pause then lasts its set length rounded up to a whole loop period, which follows by a count of steps (D7) |
 | A hold is bounded in time unless its wheel re-accelerates | `Antilock.Channel.Step`, `(if S.Current = Hold then S.Time_In_Phase < P.Hold_Max_us or else S.Accel >= C.Thresholds.Reaccel_Threshold)` | Hold ends at `Hold_Max_us`, in release or in build, unless its wheel re-accelerates. That check runs once per step, after those for recovery, re-acceleration and release, so a hold lasts under `Hold_Max_us` plus one loop period |
-| A hold of an enabled channel ends in release or in build | `Antilock.Channel.Step`, `(if C.Enabled and then S'Old.Current = Hold then S.Current /= Passive)` | Hold has no transition to passive while its channel is enabled. With the budget clause, a hold on a spent budget ends in build |
+| A hold of an enabled channel ends in release or in build | `Antilock.Channel.Step`, `(if C.Enabled and then Was.Current = Hold then S.Current /= Passive)` | Hold has no transition to passive while its channel is enabled. With the budget clause, a hold on a spent budget ends in build |
 | A build of an enabled channel enters hold on wheel deceleration past the threshold, or on slip past the release threshold with a release step left in the budget, and for no other cause | `Antilock.Channel.Step`, build clause, an equality | Build tests those two conditions first in every step, on deceleration and slip computed in that step and on the budget left before it |
 | A build that stays out of hold goes passive at `Build_Max_us` and builds on until then | `Antilock.Channel.Step`, build exit clause, an equality | Build has one transition to passive while its channel is enabled, at its time limit |
 | A channel's next phase is one function of its phase, enable, acceleration, slip, phase timer, release budget, thresholds and parameters | `Antilock.Channel.Step`, `S.Current = Next_Phase (...)`, an equality | Body takes its exits in the order of `Next_Phase`, and the proof compares both for every input. No other field of a channel's state decides its next phase (D19) |
