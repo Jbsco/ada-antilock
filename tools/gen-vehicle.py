@@ -2,11 +2,12 @@
 """Generate the Antilock.Vehicle package from a vehicle YAML file.
 
 Every field of Antilock.Parameters.Set and Antilock.Parameters.Thresholds is read from the
-Ada specification with its range and default, so the YAML is checked against ranges the
-controller declares and no range is kept twice. Conditions between fields mirror
-Antilock.Parameters.Valid and are listed in CROSS_CHECKS.
+Ada specification with its range and default, and each condition between fields from
+Antilock.Parameters.Valid there, so the YAML is checked against what the controller
+declares.
 Usage: gen-vehicle.py <vehicle.yaml> <antilock-vehicle.ads> [--spec <antilock-parameters.ads>]
        gen-vehicle.py <vehicle.yaml> --check"""
+import operator
 import pathlib
 import re
 import sys
@@ -20,16 +21,12 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SPEC = ROOT / "core" / "src" / "antilock-parameters.ads"
 UNITS = ROOT / "core" / "src" / "antilock-units.ads"
 MAP_COUNT = 11
+OPERATORS = {"<=": operator.le, "<": operator.lt}
 
-# Conditions of Antilock.Parameters.Valid, as (description, predicate over the flat values).
-CROSS_CHECKS = [
-    ("loop_period_us <= release_pulse_us", lambda v: v["loop_period_us"] <= v["release_pulse_us"]),
-    ("release_pulse_us <= release_budget_us", lambda v: v["release_pulse_us"] <= v["release_budget_us"]),
-    ("release_budget_us <= release_window_us", lambda v: v["release_budget_us"] <= v["release_window_us"]),
-    ("loop_period_us <= build_pulse_us", lambda v: v["loop_period_us"] <= v["build_pulse_us"]),
-    ("loop_period_us <= build_pause_us", lambda v: v["loop_period_us"] <= v["build_pause_us"]),
-    ("supply_min_mv < supply_max_mv", lambda v: v["supply_min_mv"] < v["supply_max_mv"]),
-]
+
+def ada_text(path):
+    """An Ada file without its comments."""
+    return re.sub(r"--.*", "", path.read_text())
 
 
 def number(text):
@@ -39,7 +36,7 @@ def number(text):
 def type_ranges(units_path):
     """Integer types of Antilock.Units: name -> (low, high)."""
     ranges = {}
-    for m in re.finditer(r"type\s+(\w+)\s+is\s+range\s+(-?[\d_]+)\s*\.\.\s*(-?[\d_]+)\s*;", units_path.read_text()):
+    for m in re.finditer(r"type\s+(\w+)\s+is\s+range\s+(-?[\d_]+)\s*\.\.\s*(-?[\d_]+)\s*;", ada_text(units_path)):
         ranges[m.group(1).lower()] = (number(m.group(2)), number(m.group(3)))
     return ranges
 
@@ -55,6 +52,29 @@ def record_fields(spec_text, record):
                         "low": number(low) if low else None, "high": number(high) if high else None,
                         "default": default.strip()}
     return fields
+
+
+def conditions(spec_text):
+    """Conditions of Valid as (left, operator, right): those between fields of a set, then those of each map."""
+    body = re.search(r"function\s+Valid\s*\(P\s*:\s*Set\)\s*return\s+Boolean\s+is\s*\((.*?)\);", spec_text, re.S).group(1)
+    of_set, of_map = [], []
+    for text in re.split(r"\s+and\s+then\s+", " ".join(body.split())):
+        for found, prefix, suffix in ((of_set, r"P\.", ""), (of_map, r"P\.Maps \(M\)\.", r"\)")):
+            start = r"\(for all M in Active_Map => " if suffix else ""
+            m = re.fullmatch(rf"{start}{prefix}(\w+) (<=|<) {prefix}(\w+){suffix}", text)
+            if m:
+                found.append((m.group(1).lower(), m.group(2), m.group(3).lower()))
+                break
+        else:
+            sys.exit(f"gen-vehicle: condition of Valid not read: {text}")
+    return of_set, of_map
+
+
+def check_conditions(prefix, checks, values, errors):
+    for left, sign, right in checks:
+        if values[left] is not None and values[right] is not None \
+           and not OPERATORS[sign](int(values[left]), int(values[right])):
+            errors.append(f"{prefix}{left} {sign} {right} does not hold")
 
 
 def flatten(tree, out, path=""):
@@ -93,10 +113,11 @@ def main():
         sys.exit(__doc__)
     source = pathlib.Path(args[0])
     tree = yaml.safe_load(source.read_text()) or {}
-    spec_text = spec.read_text()
+    spec_text = ada_text(spec)
     ranges = type_ranges(spec.parent / "antilock-units.ads" if spec != SPEC else UNITS)
     set_fields = record_fields(spec_text, "Set")
     threshold_fields = record_fields(spec_text, "Thresholds")
+    of_set, of_map = conditions(spec_text)
     flat = flatten(tree, {})
     errors = []
 
@@ -129,8 +150,7 @@ def main():
                 entry[key] = field["default"]
         for key in set(override) - set(entry):
             errors.append(f"maps.{index}.{key}: not a field of Antilock.Parameters.Thresholds")
-        if int(entry["slip_recover"]) >= int(entry["slip_release"]):
-            errors.append(f"maps.{index}: slip_recover must be below slip_release")
+        check_conditions(f"maps.{index}: ", of_map, entry, errors)
         maps.append(entry)
     for key in set(default_map) - set(k.lower() for k in threshold_fields):
         errors.append(f"maps.default.{key}: not a field of Antilock.Parameters.Thresholds")
@@ -138,13 +158,7 @@ def main():
         if key != "default" and not (isinstance(key, int) and 1 <= key <= MAP_COUNT):
             errors.append(f"maps.{key}: expected default or a position 1 .. {MAP_COUNT}")
 
-    numeric = {k: int(v) for k, v in values.items() if v not in ("True", "False")}
-    for text, predicate in CROSS_CHECKS:
-        try:
-            if not predicate(numeric):
-                errors.append(f"{text} does not hold")
-        except KeyError as missing:
-            errors.append(f"{text}: {missing} missing")
+    check_conditions("", of_set, values, errors)
 
     if errors:
         for e in errors:
