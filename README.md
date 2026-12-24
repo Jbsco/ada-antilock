@@ -65,7 +65,7 @@ The core contains:
 The state of `main`:
 
 - Core proves at level 2: every check proved, no `pragma Assume`, no justified suppression
-  (`gnatprove` 16.1.0).
+  (`gnatprove` 16.1.0, with type sizes of `gnat_arm_elf` 16.1.0 for the first board).
 - Scenario gate passes on the plant model, braking from 80 km/h with the map on against
   the map off. Dry asphalt takes 29.9 m against 33.8 m locked, wet asphalt 36.5 m against
   42.1 m, snow 140.4 m against 192.6 m and a split surface 32.8 m against 37.5 m. The
@@ -89,7 +89,8 @@ The state of `main`:
 |---|---|
 | `core/` | SPARK library crate `antilock_core`: proved, hardware-independent core |
 | `tests/` | Host crate `antilock_tests`: plant model and scenario checker |
-| `tools/` | Vehicle generator, markdown rendering check, changed-units selection |
+| `proof/` | Crate `antilock_proof`: GNATprove and the first board's compiler for `prove.do` |
+| `tools/` | Vehicle generator, markdown rendering check, changed-units selection, proof scope check with its test |
 | `params/` | Example vehicle file |
 | `docs/` | Safety case, hardware notes, parameter reference, board notes |
 | `style.do`, `test.do`, `prove.do`, `verify.do`, `flash.do` | Gates and flash recipe, runnable with `bash` or `redo` |
@@ -143,14 +144,18 @@ D2 is amended.
 
 - Every unit in `core/` is SPARK and proves free of run-time errors and of the
   functional contracts the safety case names, with no `pragma Assume` and no justified
-  suppression. `prove.do` prints both counts on every run.
-- Every procedure in `core/` is proved to return (`DESIGN.md` D4).
+  suppression. `prove.do` fails on either.
+- Every procedure in `core/` is proved to return. `prove.do` fails where that proof is
+  missing for one of them, or where a unit is not analyzed in full (`DESIGN.md` D4).
+- Proof takes type sizes from the first board's compiler and runtime, not from the machine
+  that runs it (`DESIGN.md` D4).
 - `Antilock.Channel_Rules` states one channel step a second time, from `DESIGN.md`, and the
   proof compares both statements for every input (`DESIGN.md` D20).
 - Every push and pull request proves the whole core, runs the scenarios and the style
   gate. `tools/changed-units.py` selects the units a change touched for a local run. It
   leaves out units that use them, so a change to `Step` needs the whole core to prove its
-  rules.
+  rules. So does a changed type or default of a specification, whose constant is in
+  `Antilock.Defaults`.
 - Scenario gate limits, with the example vehicle: stopping distance ratio, longest wheel
   lock, time with every caliper released at full pedal, valve behaviour below the speed
   floor and with the map off, and fault state. Load

@@ -66,8 +66,10 @@ from these claims and from its hazards in `docs/safety-case.md`, before any code
   platform code.
 - `tests/` is the host crate `antilock_tests`: a longitudinal vehicle model and the
   scenario checker, Ada with floating point, outside SPARK.
-- `tools/` contains repository tooling: the vehicle generator and the markdown and
-  changed-units checks.
+- `proof/` is the crate `antilock_proof`, with no source of its own: it provides GNATprove
+  and the first board's compiler to `prove.do`.
+- `tools/` contains repository tooling: the vehicle generator and the markdown,
+  changed-units and proof scope checks.
 - `params/` contains the example vehicle file. A vehicle keeps its own file in its own
   repository and names it in `.env.override`.
 - `docs/` contains the safety case, hardware notes, parameter reference and board notes.
@@ -90,7 +92,7 @@ functional contracts of `docs/safety-case.md`:
 - controller energizes nothing without the pedal, below the speed floor, with the map off,
   outside the supply range, with a sensor down or after a fault
 
-`prove.do` prints the assume count on every run. The plant model and its checker are
+`prove.do` fails on `pragma Assume`. The plant model and its checker are
 tested, not proved.
 
 Amended 2026-12-14: D19 adds these contracts of `Antilock.Channel.Step`:
@@ -113,6 +115,67 @@ Amended 2026-12-23: each package in `core/` that declares a procedure has the as
 never returns meets any postcondition, so without that aspect a contract says nothing of a
 step that hangs. GNATprove checks functions for it on its own. The proof bounds no execution
 time and no stack use.
+
+`prove.do` fails unless GNATprove reports that proof for each subprogram and reports each unit
+as analyzed in full with no assumption. `tools/proof-scope.py` reads that report. It also
+reads each token of `core/src` and fails on a pragma, an aspect, an attribute or a unit that
+is not listed here. A way out of proof, such as `pragma Assume`, `Annotate`, `Import`, an
+exception contract or a call that ends the program, then needs a change of this list:
+
+- pragmas `Assert` and `Loop_Invariant`
+- aspects `Pre` and `Post`
+- aspects `Pure`, `SPARK_Mode`, `Always_Terminates` and `Ghost`, each without a value
+- attributes `First`, `Last`, `Length`, `Max`, `Min`, `Old`, `Range` and `Result`
+- `Antilock` and its child units in a `with` clause
+
+The core has no generic, derived type, renaming, separate body, task, access type, exception,
+dispatching call or jump, and Ada's reserved words for them fail as well. GNATprove reports
+nothing on a generic that no unit instantiates. A definition of an operator fails too, so `=`
+in a contract is the equality that Ada defines.
+
+GNATprove takes a variable of a package as set where a subprogram reads it: in `core/` it
+proved a division by one that nothing sets. Each package specification therefore has to have
+aspect `Pure`, and the gate fails on one without it. A pure package has no variable, and no
+statement runs when it starts.
+
+GNATprove checks a default only where code evaluates it. `Antilock.Defaults` in `core/` is
+ghost code with one constant for each record type of a specification, and each constant takes
+a default of every component. The gate fails on such a type without its constant, and on a
+default of a parameter or a discriminant. A package inside a package fails as well, since its
+record type could have the name of another one in its file. A unit below `Antilock` that has
+its name fails too: where one is visible, `Antilock` in the name of a type means that unit.
+
+GNATprove also takes an input as a value of its type. Where a type has no value, each proof
+about such an input passes for no input at all: with a field of an empty range in the
+controller's inputs, GNATprove proved a step that opens every outlet. `Antilock.Defaults`
+therefore has a constant of each type that a specification declares, and the gate fails on a
+type without one. A proved constant shows that its type has a value.
+
+A record type's constant takes each default. A component puts that constant outside SPARK
+where neither it nor its type has a default, and a default that is not in its type fails a
+proof. A type of a body needs no constant: only SPARK code gives it a value, with a check that
+GNATprove proves.
+
+An empty array is a value of an unconstrained array type whatever its components are. The gate
+therefore fails on a range written for an array's components: those components need a type of
+their own, which has a constant where a specification declares it.
+
+GNATprove takes type sizes from a compiler. `prove.do` proves the core for the first board
+(D14): target `arm-eabi` with the runtime `light-cortex-m4f`, from the crate in `proof/`, which
+provides that compiler. On it `Long_Integer` has 32 bits, and arithmetic on universal
+integers, such as a product of an array's `Length`, takes 64. A desktop gives them 64 and 128
+bits, and a proof with those sizes says nothing of an overflow on the board. `prove.do` fails
+where GNATprove does not get its sizes from that compiler. Another target or runtime needs a
+proof of its own.
+
+The scenarios run on a desktop. `Long_Integer` and `Long_Long_Long_Integer` are wider there
+than on the board, so the gate fails on both, and a scenario then runs the core with the
+integer types that the board has. The core counts in integers (D5), so floating and fixed
+point types, `Duration` among them, and real literals fail as well.
+
+A representation clause fails too. So does text that the script does not read exactly: a
+character literal, a bracket code, a string in percent signs, a number with colons, an
+exclamation mark, and each character other than printable ASCII and line feed.
 
 ## D5. Integer units (2026-10-19)
 

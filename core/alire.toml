@@ -7,6 +7,3 @@ maintainers = ["Jacob Seman <90524106+Jbsco@users.noreply.github.com>"]
 maintainers-logins = ["Jbsco"]
 licenses = "GPL-3.0-or-later"
 tags = ["spark", "abs", "brakes", "embedded", "automotive"]
-
-[[depends-on]]
-gnatprove = "^16.1.0"
