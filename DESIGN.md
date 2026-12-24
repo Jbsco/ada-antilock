@@ -270,6 +270,9 @@ passes those checks where it differs only at values that no check and no drawn s
 Amended 2026-12-22: a build ends by time at its first step where that time has reached
 `Build_Max_us`, so its limit is rounded up to a whole loop period.
 
+Amended 2026-12-23: a release pulse that nothing ends sooner lasts `Release_Pulse_us`,
+rounded up in the same way. An 8 ms pulse takes 10 ms at a loop period of 5 ms.
+
 ## D8. Reference speed (2026-10-19)
 
 The vehicle reference is the fastest wheel, held up by a ramp when every wheel falls
