@@ -1,7 +1,10 @@
 #!/bin/bash
 # Scenario gate: the controller stops the plant model within the limits on
-# every surface, with the example vehicle generated into the tests crate.
+# every surface, with the example vehicle generated into the tests crate by a
+# generator that passes its own tests first.
 exec >&2
+python3 tools/test-gen-vehicle.py || exit 1
+python3 tools/test-gen-vehicle-random.py || exit 1
 if ! command -v alr >/dev/null 2>&1; then
     echo "test: alr not found - skipping scenario check"
     [ -n "${3:-}" ] && touch "$3"

@@ -91,7 +91,7 @@ The state of `main`:
 | `core/` | SPARK library crate `antilock_core`: proved, hardware-independent core |
 | `tests/` | Host crate `antilock_tests`: plant model and scenario checker |
 | `proof/` | Crate `antilock_proof`: GNATprove and the first board's compiler for `prove.do` |
-| `tools/` | Vehicle generator, markdown rendering check, changed-units selection, proof scope check with its test |
+| `tools/` | Vehicle generator with its tests, markdown rendering check, changed-units selection, proof scope check with its test |
 | `params/` | Example vehicle file |
 | `docs/` | Safety case, hardware notes, parameter reference, board notes |
 | `style.do`, `test.do`, `prove.do`, `verify.do`, `flash.do` | Gates and flash recipe, runnable with `bash` or `redo` |
@@ -119,7 +119,7 @@ its name, its tire, its unit and its tuning live in that file.
 generator's parser.
 
     cd core && alr build                      # build the core
-    bash test.do                              # generate the example vehicle, run the scenarios
+    bash test.do                              # test the generator, run the scenarios on the example vehicle
     bash prove.do                             # SPARK proof of the core
     bash verify.do                            # every gate, cheapest first
     bash flash.do                             # flash the board named in .env over DFU
