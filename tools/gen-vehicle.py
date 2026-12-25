@@ -5,9 +5,8 @@ Every field of Antilock.Parameters.Set and Antilock.Parameters.Thresholds is rea
 Ada specification with its range and default, and each condition between fields from
 Antilock.Parameters.Valid there, so the YAML is checked against what the controller
 declares. A field given twice and a number not in decimal are refused, since PyYAML
-reads both without a message.
-Usage: gen-vehicle.py <vehicle.yaml> <antilock-vehicle.ads> [--spec <antilock-parameters.ads>]
-       gen-vehicle.py <vehicle.yaml> --check"""
+reads both without a message."""
+import argparse
 import operator
 import pathlib
 import re
@@ -20,7 +19,6 @@ except ImportError:
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SPEC = ROOT / "core" / "src" / "antilock-parameters.ads"
-UNITS = ROOT / "core" / "src" / "antilock-units.ads"
 MAP_COUNT = 11
 OPERATORS = {"<=": operator.le, "<": operator.lt}
 
@@ -157,12 +155,14 @@ def check_value(name, field, value, ranges, errors):
 
 
 def main():
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    spec = pathlib.Path(sys.argv[sys.argv.index("--spec") + 1]) if "--spec" in sys.argv else SPEC
-    check_only = "--check" in sys.argv
-    if len(args) < (1 if check_only else 2):
-        sys.exit(__doc__)
-    source = pathlib.Path(args[0])
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("vehicle", type=pathlib.Path, help="vehicle YAML file")
+    result = parser.add_mutually_exclusive_group(required=True)
+    result.add_argument("package", type=pathlib.Path, nargs="?", help="antilock-vehicle.ads to write")
+    result.add_argument("--check", action="store_true", help="check the vehicle file alone")
+    parser.add_argument("--spec", type=pathlib.Path, default=SPEC, help="antilock-parameters.ads, with antilock-units.ads beside it")
+    args = parser.parse_args()
+    source = args.vehicle
     try:
         loader = Loader(source.read_bytes())
         tree = loader.get_single_data()
@@ -173,8 +173,8 @@ def main():
         tree = {}
     if not isinstance(tree, dict):
         sys.exit(f"gen-vehicle: {source}: no field in it")
-    spec_text = ada_text(spec)
-    ranges = type_ranges(spec.parent / "antilock-units.ads" if spec != SPEC else UNITS)
+    spec_text = ada_text(args.spec)
+    ranges = type_ranges(args.spec.with_name("antilock-units.ads"))
     set_fields = record_fields(spec_text, "Set")
     threshold_fields = record_fields(spec_text, "Thresholds")
     of_set, of_map = conditions(spec_text)
@@ -225,7 +225,7 @@ def main():
         for e in errors:
             print(f"gen-vehicle: {source}: {e}", file=sys.stderr)
         sys.exit(1)
-    if check_only:
+    if args.check:
         print(f"gen-vehicle: {source}: valid")
         return
 
@@ -255,8 +255,8 @@ def main():
               "",
               "end Antilock.Vehicle;",
               ""]
-    pathlib.Path(args[1]).write_text("\n".join(lines))
-    print(f"gen-vehicle: wrote {args[1]} from {source}")
+    args.package.write_text("\n".join(lines))
+    print(f"gen-vehicle: wrote {args.package} from {source}")
 
 
 if __name__ == "__main__":
