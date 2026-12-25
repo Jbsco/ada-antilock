@@ -65,7 +65,8 @@ The core contains:
 The state of `main`:
 
 - Core proves at level 2: every check proved, no `pragma Assume`, no justified suppression
-  (`gnatprove` 16.1.0, with type sizes of `gnat_arm_elf` 16.1.0 for the first board).
+  (`gnatprove` 16.1.0 with its provers CVC5 and Z3, and type sizes of `gnat_arm_elf` 16.1.0
+  for the first board).
 - Scenario gate passes on the plant model, braking from 80 km/h with the map on against
   the map off. Dry asphalt takes 29.9 m against 33.8 m locked, wet asphalt 36.5 m against
   42.1 m, snow 140.4 m against 192.6 m and a split surface 32.8 m against 37.5 m. The

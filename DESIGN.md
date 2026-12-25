@@ -179,6 +179,14 @@ exclamation mark, and each character other than printable ASCII and line feed.
 
 Amended 2026-12-24: D21 adds proved durations of a channel over any number of steps.
 
+Amended 2026-12-25: `core/antilock_core.gpr` names the provers of this proof, CVC5 and Z3.
+Level 2 also runs Alt-Ergo. It proved no check of this core that both others left
+unproved, and GNATprove waited on it for checks that another prover had proved. Six proofs
+of the whole core, with and without Alt-Ergo by turns, ran on one desktop beside other
+work with three prover processes. They took 680, 655 and 235 s with Alt-Ergo, and 209, 164
+and 132 s without it. This amendment changes no step or time limit. A check that needs a
+third prover fails `prove.do`.
+
 ## D5. Integer units (2026-10-19)
 
 Speeds are millimetres per second, accelerations millimetres per second squared, slip
