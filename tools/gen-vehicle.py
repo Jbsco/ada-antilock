@@ -4,7 +4,8 @@
 Every field of Antilock.Parameters.Set and Antilock.Parameters.Thresholds is read from the
 Ada specification with its range and default, and each condition between fields from
 Antilock.Parameters.Valid there, so the YAML is checked against what the controller
-declares.
+declares. A field given twice and a number not in decimal are refused, since PyYAML
+reads both without a message.
 Usage: gen-vehicle.py <vehicle.yaml> <antilock-vehicle.ads> [--spec <antilock-parameters.ads>]
        gen-vehicle.py <vehicle.yaml> --check"""
 import operator
@@ -22,6 +23,43 @@ SPEC = ROOT / "core" / "src" / "antilock-parameters.ads"
 UNITS = ROOT / "core" / "src" / "antilock-units.ads"
 MAP_COUNT = 11
 OPERATORS = {"<=": operator.le, "<": operator.lt}
+
+
+class Loader(yaml.SafeLoader):
+    """Safe loader that notes each key given twice in one group and each integer not written in decimal."""
+
+    # SafeLoader's own reads a group with the key = as the value of that key.
+    construct_scalar = yaml.constructor.BaseConstructor.construct_scalar
+
+    def __init__(self, stream):
+        super().__init__(stream)
+        self.errors = []
+        self.compared = set()
+        self.deep_construct = True
+
+    def flatten_mapping(self, node):
+        """Compare the keys that a group is written with, before PyYAML adds those of a merge key to it."""
+        if node not in self.compared:
+            self.compared.add(node)
+            seen = set()
+            for key, _ in node.value:
+                merge = key.tag == "tag:yaml.org,2002:merge"
+                name = "<<" if merge else self.construct_object(key)
+                if (merge, name) in seen:
+                    self.errors.append(f"line {key.start_mark.line + 1}: {name} is given twice")
+                seen.add((merge, name))
+        super().flatten_mapping(node)
+
+    def construct_yaml_int(self, node):
+        text = self.construct_scalar(node)
+        if re.fullmatch(r"[-+]?(0|[1-9][0-9_]*)", text):
+            return number(text)
+        self.errors.append(f"line {node.start_mark.line + 1}: {text} is not a decimal integer")
+        return text
+
+
+Loader.add_constructor("tag:yaml.org,2002:int", Loader.construct_yaml_int)
+Loader.add_constructor("tag:yaml.org,2002:value", Loader.construct_yaml_str)
 
 
 def ada_text(path):
@@ -77,14 +115,25 @@ def check_conditions(prefix, checks, values, errors):
             errors.append(f"{prefix}{left} {sign} {right} does not hold")
 
 
-def flatten(tree, out, path=""):
-    for key, value in tree.items():
-        if key == "maps" and not path:
-            continue
-        if isinstance(value, dict):
-            flatten(value, out, f"{path}{key}.")
-        else:
-            out[str(key).lower()] = value
+def flatten(tree):
+    """Keys with their values, from under any heading."""
+    groups = [tree]
+    for group in groups:
+        for key, value in group.items():
+            if value and isinstance(value, dict):
+                groups.append(value)
+            else:
+                yield key, value
+
+
+def by_name(pairs, prefix, errors):
+    """Values by field name in lower case."""
+    out = {}
+    for key, value in pairs:
+        name = str(key).lower()
+        if name in out:
+            errors.append(f"{prefix}{name} is given twice")
+        out[name] = value
     return out
 
 
@@ -112,14 +161,23 @@ def main():
     if len(args) < (1 if check_only else 2):
         sys.exit(__doc__)
     source = pathlib.Path(args[0])
-    tree = yaml.safe_load(source.read_text()) or {}
+    try:
+        loader = Loader(source.read_bytes())
+        tree = loader.get_single_data()
+    except Exception as fault:
+        sys.exit(f"gen-vehicle: {source}: {type(fault).__name__}: {fault}")
+    errors = loader.errors
+    if tree is None:
+        tree = {}
+    if not isinstance(tree, dict):
+        sys.exit(f"gen-vehicle: {source}: no field in it")
     spec_text = ada_text(spec)
     ranges = type_ranges(spec.parent / "antilock-units.ads" if spec != SPEC else UNITS)
     set_fields = record_fields(spec_text, "Set")
     threshold_fields = record_fields(spec_text, "Thresholds")
     of_set, of_map = conditions(spec_text)
-    flat = flatten(tree, {})
-    errors = []
+    maps_tree = tree.pop("maps", None)
+    flat = by_name(flatten(tree), "", errors)
 
     values = {}
     for name, field in set_fields.items():
@@ -134,28 +192,29 @@ def main():
     for key in flat:
         errors.append(f"{key}: not a field of Antilock.Parameters.Set")
 
-    maps_tree = tree.get("maps") or {}
-    default_map = {k.lower(): v for k, v in (maps_tree.get("default") or {}).items()}
+    if maps_tree is None:
+        maps_tree = {}
+    if not isinstance(maps_tree, dict) or not all(isinstance(v, (dict, type(None))) for v in maps_tree.values()):
+        sys.exit(f"gen-vehicle: {source}: maps: expected a group of fields for default and for each position")
+
+    def read_map(position, base):
+        given = by_name((maps_tree.get(position) or {}).items(), f"maps.{position}.", errors)
+        entry = dict(base)
+        for key, value in given.items():
+            if key in thresholds:
+                entry[key] = check_value(f"maps.{position}.{key}", thresholds[key], value, ranges, errors)
+            else:
+                errors.append(f"maps.{position}.{key}: not a field of Antilock.Parameters.Thresholds")
+        return entry
+
+    thresholds = {name.lower(): field for name, field in threshold_fields.items()}
+    default_map = read_map("default", {key: field["default"] for key, field in thresholds.items()})
     maps = []
     for index in range(1, MAP_COUNT + 1):
-        override = {k.lower(): v for k, v in (maps_tree.get(index) or {}).items()}
-        entry = {}
-        for name, field in threshold_fields.items():
-            key = name.lower()
-            if key in override:
-                entry[key] = check_value(f"maps.{index}.{key}", field, override[key], ranges, errors)
-            elif key in default_map:
-                entry[key] = check_value(f"maps.default.{key}", field, default_map[key], ranges, errors)
-            else:
-                entry[key] = field["default"]
-        for key in set(override) - set(entry):
-            errors.append(f"maps.{index}.{key}: not a field of Antilock.Parameters.Thresholds")
-        check_conditions(f"maps.{index}: ", of_map, entry, errors)
-        maps.append(entry)
-    for key in set(default_map) - set(k.lower() for k in threshold_fields):
-        errors.append(f"maps.default.{key}: not a field of Antilock.Parameters.Thresholds")
+        maps.append(read_map(index, default_map))
+        check_conditions(f"maps.{index}: ", of_map, maps[-1], errors)
     for key in maps_tree:
-        if key != "default" and not (isinstance(key, int) and 1 <= key <= MAP_COUNT):
+        if key != "default" and not (type(key) is int and 1 <= key <= MAP_COUNT):
             errors.append(f"maps.{key}: expected default or a position 1 .. {MAP_COUNT}")
 
     check_conditions("", of_set, values, errors)

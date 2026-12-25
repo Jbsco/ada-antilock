@@ -9,8 +9,9 @@ defines them.
 ## The vehicle file
 
 Keys are the field names in lower case and may sit under any heading; the generator
-flattens the headings. A key left out takes the default. Values are integers, or `true`
-and `false` for `rear_axle_combined`. The `maps` key contains a `default` entry and
+flattens the headings. A heading has at least one field under it. A key left out takes
+the default. Values are integers, or `true` and `false` for `rear_axle_combined`. The
+`maps` key sits at top level, under no heading. It contains a `default` entry and
 numbered entries `1` to `11` that override single fields of one map.
 
     vehicle:
@@ -26,8 +27,12 @@ Generate, or check without writing:
     python3 tools/gen-vehicle.py vehicle.yaml antilock-vehicle.ads
     python3 tools/gen-vehicle.py vehicle.yaml --check
 
-The generator refuses a value outside its range, an unknown key, and a set that breaks
-a condition of `Valid`. The generated package asserts `Valid` again at elaboration.
+The generator refuses a value outside its range, an unknown key, a field given twice, a
+heading or map position given twice in one group, a number not in decimal, and a set
+that breaks a condition of `Valid`. Headings are compared as PyYAML reads them: `on`,
+`yes` and `1` are one heading, and `Cycle` and `cycle` are two. A merge key `<<` has
+PyYAML's meaning: a key written beside it replaces a merged key that PyYAML reads as the
+same one. The generated package asserts `Valid` again at elaboration.
 
 ## Fields
 
