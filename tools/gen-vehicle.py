@@ -148,8 +148,10 @@ def check_value(name, field, value, ranges, errors):
         return None
     low, high = field["low"], field["high"]
     if low is None:
-        low, high = ranges.get(kind, (None, None))
-    if low is not None and not low <= value <= high:
+        if kind not in ranges:
+            sys.exit(f"gen-vehicle: range of {name} not read: {field['type']}")
+        low, high = ranges[kind]
+    if not low <= value <= high:
         errors.append(f"{name}: {value} is outside {low} .. {high}")
     return str(value)
 
