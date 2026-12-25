@@ -177,6 +177,8 @@ A representation clause fails too. So does text that the script does not read ex
 character literal, a bracket code, a string in percent signs, a number with colons, an
 exclamation mark, and each character other than printable ASCII and line feed.
 
+Amended 2026-12-24: D21 adds proved durations of a channel over any number of steps.
+
 ## D5. Integer units (2026-10-19)
 
 Speeds are millimetres per second, accelerations millimetres per second squared, slip
@@ -252,7 +254,7 @@ postcondition. A build starts with its inlet open for `Build_Pulse_First_us`. Wh
 goes on, its inlet closes once a pulse has lasted its own length and opens again after
 `Build_Pause_us`, and each pulse after a pause lasts `Build_Pulse_us`. A pulse or pause
 lasts its length rounded up to a whole loop period. That duration follows from both
-clauses by a count of steps, which is not proved. `Pulse_Over` in `Antilock.Channel`
+clauses by a count of steps, which D21 proves. `Pulse_Over` in `Antilock.Channel`
 states when a pulse or pause has ended.
 
 The scenario checker steps a whole build at loop periods of 5 ms, 1 ms, 3 ms and 4.5 ms
@@ -267,6 +269,9 @@ passes those checks where it differs only at values that no check and no drawn s
 
 Amended 2026-12-22: a build ends by time at its first step where that time has reached
 `Build_Max_us`, so its limit is rounded up to a whole loop period.
+
+Amended 2026-12-23: a release pulse that nothing ends sooner lasts `Release_Pulse_us`,
+rounded up in the same way. An 8 ms pulse takes 10 ms at a loop period of 5 ms.
 
 ## D8. Reference speed (2026-10-19)
 
@@ -328,7 +333,7 @@ request the pump while that channel releases or its run-on time is above zero.
 After a release's last step the request then lasts `Pump_Run_On_us` less one loop period,
 rounded up to a whole loop period. With a run-on time of one loop period or less it ends
 with that release. That duration follows from both equalities by a count of steps, which
-is not proved.
+D21 proves.
 
 The scenario checker counts those steps at named run-on times. Its sweep reads run-on time
 and pump request at each step it takes. It starts a release from a full run-on time, and
@@ -355,7 +360,8 @@ window has refilled.
 
 D19 also states each step's window count, refill and draw as clauses of
 `Antilock.Channel.Step`. The bound over a sliding interval follows from those clauses and
-from `Init`'s full budget by a count of steps, and that count is not proved.
+from `Init`'s full budget by a count of steps, which D21 proves. D21 also says for which
+parameter sets that bound limits nothing.
 
 ## D13. Host plant model (2026-10-19)
 
@@ -613,8 +619,7 @@ well. Its window counts each step and starts again at `Release_Window_us` with a
 budget. Within a window a release step draws one loop period, and no other step changes
 that budget. So within its window a spent budget stays spent whatever phase a step ends
 in, and whether its channel is enabled or not. D12's bound over a sliding interval follows
-from these clauses and from `Init`'s full budget by a count of steps, and that count is
-not proved.
+from these clauses and from `Init`'s full budget by a count of steps, which D21 proves.
 
 An earlier form had one clause for each exit of a hold. With them GNATprove reached its
 step limit at level 2, on this postcondition and on an assertion of
@@ -831,3 +836,65 @@ The scenario checker keeps its sweep. It runs what the compiler made of `Step`, 
 proof reads. Its third loop period is 4.51 ms, where a threshold is no whole number of
 mm/s per loop period, as at most periods that `Valid` allows. The nearest whole speed
 change can lie short of a threshold there, so the checker takes the next one up.
+
+## D21. Proved durations of a channel (2026-12-22)
+
+The contract of `Antilock.Channel.Step` states one step. Three durations of this ledger
+follow from it by a count of steps:
+
+- pump request after a release lasts `Pump_Run_On_us` less one loop period, rounded up to a
+  whole loop period (D11)
+- each pulse or pause of a build that goes on lasts its length, rounded up to a whole loop
+  period (D7)
+- release time is at most twice the budget over any interval of one window's length (D12)
+
+`Antilock.Channel_Durations` in `core/` proves them on runs. A run is a list of states:
+its first meets the postcondition of `Init`, and each later one meets that of `Step` from
+the state before it. `Channel.Started` and `Channel.Stepped` name these two
+postconditions. A run has one step or more, up to `Natural'Last`, which is over 24 days at
+the shortest loop period. Each of its steps has its own wheel speed, reference, thresholds
+and enable. One parameter set applies to a whole run. A run starts passive, with both
+valves at rest and no pump request.
+
+Each duration is a claim on a part of a run, from step `First` to step `Last`:
+
+- pump request: `First` ends in release, and no later step up to `Last` does. Before its
+  first release a channel requests no pump
+- pulse or pause: `First` starts it, its build goes on up to `Last`, and `Last` is no later
+  than the step that turns the inlet. That step starts the next pulse or pause. The inlet
+  valve is open in a pulse and closed in a pause, and a build starts with a pulse. `Last`
+  can be `First`: each build is one step where `Build_Max_us` is at most one loop period
+- release time: `Last` starts less than one window's length after `First` ends. `First` is
+  any step, or `Init`
+
+A pulse or a pause has its length from the vehicle file: `Build_Pulse_First_us` for a
+build's first pulse, `Build_Pulse_us` for a later one and `Build_Pause_us` for a pause. A
+release step is one that ends in the release phase, and it counts as one whole loop period
+of release. By the contract of `Step` an outlet is open in that phase alone, and the
+contract of `Antilock.Controller.Step` says the same of each open outlet.
+
+The bound on release time covers an interval that starts within a step too. Release time
+changes linearly as an interval moves within a step, so it is largest where that interval
+starts or ends with a step. One that ends with step `Last` and starts within step K has at
+most the release time of steps K to `Last`, which is the claim from step K - 1.
+
+That bound limits nothing where twice `Release_Budget_us` is no less than one window,
+rounded up to a whole loop period. `Valid` allows such a parameter set.
+
+A run is of one channel. No contract says that `Antilock.Controller` starts each channel
+with `Init`, steps each one that a wheel's valves follow once in each of its own steps,
+and runs the pump on such a channel's request while control is permitted. Review of its
+body shows that, for a caller that passes one parameter set to `Init` and to each `Step`.
+
+A procedure of this unit that states a duration has no output, so its body can change no
+claim. `Make_Run` proves that each list of inputs has a run, made by calls of `Init` and
+`Step`.
+
+A claim with a weaker postcondition or a stronger precondition still proves, and no caller
+needs more of it. Review compares each claim with D7, D11 and D12.
+
+Three more durations of D7 follow by a count of steps: the longest hold, the longest build
+and the longest release pulse. So does a bound of D12, one budget in each window that a
+channel counts. This unit proves none of them.
+
+This unit is ghost code that no program calls, as the units of D20 are.

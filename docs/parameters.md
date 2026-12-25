@@ -47,7 +47,7 @@ Units: mm, mm/s, mm/s2 (forward positive), kPa, us, mV.
 | `build_pulse_us` | 1 000 .. 50 000 | 5 000 | Later inlet pulses of a build |
 | `build_pause_us` | 1 000 .. 100 000 | 20 000 | Pause between inlet pulses of a build |
 | `build_max_us` | 10 000 .. 5 000 000 | 500 000 | A build without a new hold ends passive after this |
-| `release_budget_us` | 10 000 .. 1 000 000 | 300 000 | Release time allowed per window |
+| `release_budget_us` | 10 000 .. 1 000 000 | 300 000 | Release time allowed per window. Over any interval of one window's length the bound is twice this budget. It limits nothing where that reaches one window, rounded up to a whole loop period (`DESIGN.md` D21) |
 | `release_window_us` | 100 000 .. 10 000 000 | 1 000 000 | Length of the budget window. A window ends at its first step at or past this length |
 | `pulse_timeout_us` | 10 000 .. 2 000 000 | 500 000 | An edge older than this counts as missing |
 | `dropout_grace_us` | 10 000 .. 5 000 000 | 1 000 000 | Missing edges or a pedal mismatch latch a fault after this |
