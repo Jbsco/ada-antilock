@@ -26,6 +26,7 @@ project Antilock_Core is
    package Prove is
       for Proof_Switches ("Ada") use
         ("--level=2",
+         "--prover=cvc5,z3",
          "--steps=200000",
          "--timeout=300",
          "--report=all",
