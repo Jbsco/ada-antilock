@@ -2,9 +2,9 @@
 
 `Antilock.Parameters.Set` contains every vehicle and tuning value the core reads. A vehicle
 file supplies them in YAML and `tools/gen-vehicle.py` writes the `Antilock.Vehicle`
-package the target build compiles in (D6). The generator reads the ranges and defaults
-from `core/src/antilock-parameters.ads`, so this page describes them and that file
-defines them.
+package the target build compiles in (D6). The generator reads ranges, defaults and
+conditions from `core/src/antilock-parameters.ads`, so this page describes them and that
+file defines them.
 
 ## The vehicle file
 
@@ -28,7 +28,7 @@ Generate, or check without writing:
     python3 tools/gen-vehicle.py vehicle.yaml --check
 
 The generator refuses a value outside its range, an unknown key, a field given twice, a
-heading or map position given twice in one group, a number not in decimal, and a set
+heading or map position given twice in one group, an integer not in decimal, and a set
 that breaks a condition of `Valid`. Headings are compared as PyYAML reads them: `on`,
 `yes` and `1` are one heading, and `Cycle` and `cycle` are two. A merge key `<<` has
 PyYAML's meaning: a key written beside it replaces a merged key that PyYAML reads as the

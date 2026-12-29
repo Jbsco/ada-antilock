@@ -220,7 +220,7 @@ changes what is proved. `.env` names the board and the vehicle file for a build;
 Amended 2026-12-24: the generator reads the conditions of `Valid` from the Ada
 specification too, so each exists once. It refuses a field given twice, and a heading
 or map position given twice in one group, since the last one won without a message. It
-refuses a number not in decimal, since PyYAML reads `0300` as 192.
+refuses an integer not in decimal, since PyYAML reads `0300` as 192.
 
 ## D7. Control cycle (2026-10-19)
 
