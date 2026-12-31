@@ -4,7 +4,7 @@
 # positive), kPa, us, mV. Ranges and defaults are those of Antilock.Parameters.Set in
 # core/src/antilock-parameters.ads; a value outside its range refuses to generate. A key
 # left out takes the default of that record. Keys may be grouped under any heading; the
-# generator flattens them.
+# generator flattens them. Only maps stays at top level, under no heading.
 
 vehicle:
   teeth: 48                   # encoder teeth per wheel

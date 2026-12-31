@@ -2,11 +2,12 @@
 """Generate the Antilock.Vehicle package from a vehicle YAML file.
 
 Every field of Antilock.Parameters.Set and Antilock.Parameters.Thresholds is read from the
-Ada specification with its range and default, so the YAML is checked against ranges the
-controller declares and no range is kept twice. Conditions between fields mirror
-Antilock.Parameters.Valid and are listed in CROSS_CHECKS.
-Usage: gen-vehicle.py <vehicle.yaml> <antilock-vehicle.ads> [--spec <antilock-parameters.ads>]
-       gen-vehicle.py <vehicle.yaml> --check"""
+Ada specification with its range and default, and each condition between fields from
+Antilock.Parameters.Valid there, so the YAML is checked against what the controller
+declares. A field given twice and a number not in decimal are refused, since PyYAML
+reads both without a message."""
+import argparse
+import operator
 import pathlib
 import re
 import sys
@@ -18,18 +19,50 @@ except ImportError:
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SPEC = ROOT / "core" / "src" / "antilock-parameters.ads"
-UNITS = ROOT / "core" / "src" / "antilock-units.ads"
 MAP_COUNT = 11
+OPERATORS = {"<=": operator.le, "<": operator.lt}
 
-# Conditions of Antilock.Parameters.Valid, as (description, predicate over the flat values).
-CROSS_CHECKS = [
-    ("loop_period_us <= release_pulse_us", lambda v: v["loop_period_us"] <= v["release_pulse_us"]),
-    ("release_pulse_us <= release_budget_us", lambda v: v["release_pulse_us"] <= v["release_budget_us"]),
-    ("release_budget_us <= release_window_us", lambda v: v["release_budget_us"] <= v["release_window_us"]),
-    ("loop_period_us <= build_pulse_us", lambda v: v["loop_period_us"] <= v["build_pulse_us"]),
-    ("loop_period_us <= build_pause_us", lambda v: v["loop_period_us"] <= v["build_pause_us"]),
-    ("supply_min_mv < supply_max_mv", lambda v: v["supply_min_mv"] < v["supply_max_mv"]),
-]
+
+class Loader(yaml.SafeLoader):
+    """Safe loader that notes each key given twice in one group and each integer not written in decimal."""
+
+    # SafeLoader's own reads a group with the key = as the value of that key.
+    construct_scalar = yaml.constructor.BaseConstructor.construct_scalar
+
+    def __init__(self, stream):
+        super().__init__(stream)
+        self.errors = []
+        self.compared = set()
+        self.deep_construct = True
+
+    def flatten_mapping(self, node):
+        """Compare the keys that a group is written with, before PyYAML adds those of a merge key to it."""
+        if node not in self.compared:
+            self.compared.add(node)
+            seen = set()
+            for key, _ in node.value:
+                merge = key.tag == "tag:yaml.org,2002:merge"
+                name = "<<" if merge else self.construct_object(key)
+                if (merge, name) in seen:
+                    self.errors.append(f"line {key.start_mark.line + 1}: {name} is given twice")
+                seen.add((merge, name))
+        super().flatten_mapping(node)
+
+    def construct_yaml_int(self, node):
+        text = self.construct_scalar(node)
+        if re.fullmatch(r"[-+]?(0|[1-9][0-9_]*)", text):
+            return number(text)
+        self.errors.append(f"line {node.start_mark.line + 1}: {text} is not a decimal integer")
+        return text
+
+
+Loader.add_constructor("tag:yaml.org,2002:int", Loader.construct_yaml_int)
+Loader.add_constructor("tag:yaml.org,2002:value", Loader.construct_yaml_str)
+
+
+def ada_text(path):
+    """An Ada file without its comments."""
+    return re.sub(r"--.*", "", path.read_text())
 
 
 def number(text):
@@ -39,7 +72,7 @@ def number(text):
 def type_ranges(units_path):
     """Integer types of Antilock.Units: name -> (low, high)."""
     ranges = {}
-    for m in re.finditer(r"type\s+(\w+)\s+is\s+range\s+(-?[\d_]+)\s*\.\.\s*(-?[\d_]+)\s*;", units_path.read_text()):
+    for m in re.finditer(r"type\s+(\w+)\s+is\s+range\s+(-?[\d_]+)\s*\.\.\s*(-?[\d_]+)\s*;", ada_text(units_path)):
         ranges[m.group(1).lower()] = (number(m.group(2)), number(m.group(3)))
     return ranges
 
@@ -57,14 +90,48 @@ def record_fields(spec_text, record):
     return fields
 
 
-def flatten(tree, out, path=""):
-    for key, value in tree.items():
-        if key == "maps" and not path:
-            continue
-        if isinstance(value, dict):
-            flatten(value, out, f"{path}{key}.")
+def conditions(spec_text):
+    """Conditions of Valid as (left, operator, right): those between fields of a set, then those of each map."""
+    body = re.search(r"function\s+Valid\s*\(P\s*:\s*Set\)\s*return\s+Boolean\s+is\s*\((.*?)\);", spec_text, re.S).group(1)
+    of_set, of_map = [], []
+    for text in re.split(r"\s+and\s+then\s+", " ".join(body.split())):
+        for found, prefix, suffix in ((of_set, r"P\.", ""), (of_map, r"P\.Maps \(M\)\.", r"\)")):
+            start = r"\(for all M in Active_Map => " if suffix else ""
+            m = re.fullmatch(rf"{start}{prefix}(\w+) (<=|<) {prefix}(\w+){suffix}", text)
+            if m:
+                found.append((m.group(1).lower(), m.group(2), m.group(3).lower()))
+                break
         else:
-            out[str(key).lower()] = value
+            sys.exit(f"gen-vehicle: condition of Valid not read: {text}")
+    return of_set, of_map
+
+
+def check_conditions(prefix, checks, values, errors):
+    for left, sign, right in checks:
+        if values[left] is not None and values[right] is not None \
+           and not OPERATORS[sign](int(values[left]), int(values[right])):
+            errors.append(f"{prefix}{left} {sign} {right} does not hold")
+
+
+def flatten(tree):
+    """Keys with their values, from under any heading."""
+    groups = [tree]
+    for group in groups:
+        for key, value in group.items():
+            if value and isinstance(value, dict):
+                groups.append(value)
+            else:
+                yield key, value
+
+
+def by_name(pairs, prefix, errors):
+    """Values by field name in lower case."""
+    out = {}
+    for key, value in pairs:
+        name = str(key).lower()
+        if name in out:
+            errors.append(f"{prefix}{name} is given twice")
+        out[name] = value
     return out
 
 
@@ -79,26 +146,40 @@ def check_value(name, field, value, ranges, errors):
         return None
     low, high = field["low"], field["high"]
     if low is None:
-        low, high = ranges.get(kind, (None, None))
-    if low is not None and not low <= value <= high:
+        if kind not in ranges:
+            sys.exit(f"gen-vehicle: range of {name} not read: {field['type']}")
+        low, high = ranges[kind]
+    if not low <= value <= high:
         errors.append(f"{name}: {value} is outside {low} .. {high}")
     return str(value)
 
 
 def main():
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    spec = pathlib.Path(sys.argv[sys.argv.index("--spec") + 1]) if "--spec" in sys.argv else SPEC
-    check_only = "--check" in sys.argv
-    if len(args) < (1 if check_only else 2):
-        sys.exit(__doc__)
-    source = pathlib.Path(args[0])
-    tree = yaml.safe_load(source.read_text()) or {}
-    spec_text = spec.read_text()
-    ranges = type_ranges(spec.parent / "antilock-units.ads" if spec != SPEC else UNITS)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("vehicle", type=pathlib.Path, help="vehicle YAML file")
+    result = parser.add_mutually_exclusive_group(required=True)
+    result.add_argument("package", type=pathlib.Path, nargs="?", help="antilock-vehicle.ads to write")
+    result.add_argument("--check", action="store_true", help="check the vehicle file alone")
+    parser.add_argument("--spec", type=pathlib.Path, default=SPEC, help="antilock-parameters.ads, with antilock-units.ads beside it")
+    args = parser.parse_args()
+    source = args.vehicle
+    try:
+        loader = Loader(source.read_bytes())
+        tree = loader.get_single_data()
+    except Exception as fault:
+        sys.exit(f"gen-vehicle: {source}: {type(fault).__name__}: {fault}")
+    errors = loader.errors
+    if tree is None:
+        tree = {}
+    if not isinstance(tree, dict):
+        sys.exit(f"gen-vehicle: {source}: no field in it")
+    spec_text = ada_text(args.spec)
+    ranges = type_ranges(args.spec.with_name("antilock-units.ads"))
     set_fields = record_fields(spec_text, "Set")
     threshold_fields = record_fields(spec_text, "Thresholds")
-    flat = flatten(tree, {})
-    errors = []
+    of_set, of_map = conditions(spec_text)
+    maps_tree = tree.pop("maps", None)
+    flat = by_name(flatten(tree), "", errors)
 
     values = {}
     for name, field in set_fields.items():
@@ -113,44 +194,38 @@ def main():
     for key in flat:
         errors.append(f"{key}: not a field of Antilock.Parameters.Set")
 
-    maps_tree = tree.get("maps") or {}
-    default_map = {k.lower(): v for k, v in (maps_tree.get("default") or {}).items()}
+    if maps_tree is None:
+        maps_tree = {}
+    if not isinstance(maps_tree, dict) or not all(isinstance(v, (dict, type(None))) for v in maps_tree.values()):
+        sys.exit(f"gen-vehicle: {source}: maps: expected a group of fields for default and for each position")
+
+    def read_map(position, base):
+        given = by_name((maps_tree.get(position) or {}).items(), f"maps.{position}.", errors)
+        entry = dict(base)
+        for key, value in given.items():
+            if key in thresholds:
+                entry[key] = check_value(f"maps.{position}.{key}", thresholds[key], value, ranges, errors)
+            else:
+                errors.append(f"maps.{position}.{key}: not a field of Antilock.Parameters.Thresholds")
+        return entry
+
+    thresholds = {name.lower(): field for name, field in threshold_fields.items()}
+    default_map = read_map("default", {key: field["default"] for key, field in thresholds.items()})
     maps = []
     for index in range(1, MAP_COUNT + 1):
-        override = {k.lower(): v for k, v in (maps_tree.get(index) or {}).items()}
-        entry = {}
-        for name, field in threshold_fields.items():
-            key = name.lower()
-            if key in override:
-                entry[key] = check_value(f"maps.{index}.{key}", field, override[key], ranges, errors)
-            elif key in default_map:
-                entry[key] = check_value(f"maps.default.{key}", field, default_map[key], ranges, errors)
-            else:
-                entry[key] = field["default"]
-        for key in set(override) - set(entry):
-            errors.append(f"maps.{index}.{key}: not a field of Antilock.Parameters.Thresholds")
-        if int(entry["slip_recover"]) >= int(entry["slip_release"]):
-            errors.append(f"maps.{index}: slip_recover must be below slip_release")
-        maps.append(entry)
-    for key in set(default_map) - set(k.lower() for k in threshold_fields):
-        errors.append(f"maps.default.{key}: not a field of Antilock.Parameters.Thresholds")
+        maps.append(read_map(index, default_map))
+        check_conditions(f"maps.{index}: ", of_map, maps[-1], errors)
     for key in maps_tree:
-        if key != "default" and not (isinstance(key, int) and 1 <= key <= MAP_COUNT):
+        if key != "default" and not (type(key) is int and 1 <= key <= MAP_COUNT):
             errors.append(f"maps.{key}: expected default or a position 1 .. {MAP_COUNT}")
 
-    numeric = {k: int(v) for k, v in values.items() if v not in ("True", "False")}
-    for text, predicate in CROSS_CHECKS:
-        try:
-            if not predicate(numeric):
-                errors.append(f"{text} does not hold")
-        except KeyError as missing:
-            errors.append(f"{text}: {missing} missing")
+    check_conditions("", of_set, values, errors)
 
     if errors:
         for e in errors:
             print(f"gen-vehicle: {source}: {e}", file=sys.stderr)
         sys.exit(1)
-    if check_only:
+    if args.check:
         print(f"gen-vehicle: {source}: valid")
         return
 
@@ -180,8 +255,8 @@ def main():
               "",
               "end Antilock.Vehicle;",
               ""]
-    pathlib.Path(args[1]).write_text("\n".join(lines))
-    print(f"gen-vehicle: wrote {args[1]} from {source}")
+    args.package.write_text("\n".join(lines))
+    print(f"gen-vehicle: wrote {args.package} from {source}")
 
 
 if __name__ == "__main__":
